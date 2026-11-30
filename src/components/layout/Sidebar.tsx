@@ -73,6 +73,7 @@ const NAV_ITEMS: NavSection[] = [
           { name: 'Master Barang ATK', href: '/products/atk' },
           { name: 'Master Barang Peralatan Listrik', href: '/products/listrik' },
           { name: 'Master Barang Logistik', href: '/products/logistik' },
+          { name: 'Master Barang Souvenir', href: '/products/souvenir' },
           { name: 'Kategori', href: '/categories' },
         ],
       },
@@ -89,6 +90,7 @@ const NAV_ITEMS: NavSection[] = [
           { name: 'Distribusi ATK', href: '/distribution/atk' },
           { name: 'Distribusi Peralatan Listrik', href: '/distribution/listrik' },
           { name: 'Distribusi Logistik', href: '/distribution/logistik' },
+          { name: 'Distribusi Souvenir', href: '/distribution/souvenir' },
         ],
       },
       {
@@ -114,6 +116,7 @@ const NAV_ITEMS: NavSection[] = [
           { name: 'Laporan Distribusi ATK', href: '/distribution-reports/atk' },
           { name: 'Laporan Distribusi Listrik', href: '/distribution-reports/listrik' },
           { name: 'Laporan Distribusi Logistik', href: '/distribution-reports/logistik' },
+          { name: 'Laporan Distribusi Souvenir', href: '/distribution-reports/souvenir' },
           { name: 'Laporan Pemasangan', href: '/tasks' },
           { name: 'Ringkasan Persediaan', href: '/reports' },
         ],

@@ -1,8 +1,8 @@
 /**
- * Tiga jenis stok StockFlow. Setiap kategori memiliki satu jenis stok, dan barang
+ * Empat jenis stok StockFlow. Setiap kategori memiliki satu jenis stok, dan barang
  * mengikuti jenis kategorinya. Label form mengikuti formulir kertas yang dipakai bagian umum.
  */
-export type StockGroup = 'LISTRIK' | 'LOGISTIK' | 'ATK';
+export type StockGroup = 'LISTRIK' | 'LOGISTIK' | 'ATK' | 'SOUVENIR';
 
 export interface StockGroupConfig {
   id: StockGroup;
@@ -88,12 +88,28 @@ export const STOCK_GROUPS: StockGroupConfig[] = [
     badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
     handoverDefault: 'admin',
   },
+  {
+    id: 'SOUVENIR',
+    slug: 'souvenir',
+    label: 'Souvenir',
+    shortLabel: 'Souvenir',
+    description: 'Goodie bag, barang cetakan, cinderamata, dan souvenir acara kampus.',
+    formTitle: 'Form Distribusi Barang Souvenir',
+    documentCode: 'F-RUT-0204',
+    documentRevision: '3',
+    recipientLabel: 'Kepada',
+    recipientPlaceholder: 'Contoh: Panitia Wisuda, Humas UTI, Tamu Kunjungan',
+    handoverLabel: 'Yang Menyerahkan',
+    numberPrefix: 'SUV',
+    badgeClass: 'bg-violet-50 text-violet-800 border-violet-200',
+    handoverDefault: 'last',
+  },
 ];
 
 export const DEFAULT_STOCK_GROUP: StockGroup = 'ATK';
 
 export function isStockGroup(value: unknown): value is StockGroup {
-  return value === 'LISTRIK' || value === 'LOGISTIK' || value === 'ATK';
+  return value === 'LISTRIK' || value === 'LOGISTIK' || value === 'ATK' || value === 'SOUVENIR';
 }
 
 export function getStockGroup(id: string | null | undefined): StockGroupConfig {

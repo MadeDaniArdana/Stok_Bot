@@ -14,7 +14,7 @@ const TOOLS: AITool[] = [
   {
     name: 'cek_stok',
     description:
-      'Daftar barang beserta stok saat ini, stok minimum, satuan, kategori, jenis stok (Peralatan Listrik/Logistik/ATK), dan status (aman/menipis/habis). ' +
+      'Daftar barang beserta stok saat ini, stok minimum, satuan, kategori, jenis stok (Peralatan Listrik/Logistik/ATK/Souvenir), dan status (aman/menipis/habis). ' +
       'Pakai untuk pertanyaan tentang jumlah stok atau barang yang hampir habis.',
     parameters: {
       type: 'object',

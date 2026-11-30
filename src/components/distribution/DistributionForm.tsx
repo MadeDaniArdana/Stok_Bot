@@ -320,9 +320,10 @@ export function DistributionForm({ group }: { group: StockGroupConfig }) {
       .then((data) => {
         if (!active) return;
         applyBootstrap(data);
-        // Hangatkan cache menu sebelah (ATK <-> Logistik) di latar belakang agar pindah menu pertama kali juga instan.
+        // Hangatkan cache menu sebelah di latar belakang agar pindah menu pertama kali juga instan.
         if (group.id === 'LOGISTIK') prefetchDistributionBootstrap('ATK', 60_000);
         else if (group.id === 'ATK') prefetchDistributionBootstrap('LOGISTIK', 60_000);
+        else if (group.id === 'SOUVENIR') prefetchDistributionBootstrap('LOGISTIK', 60_000);
       })
       .catch(() => {
         if (!active) return;

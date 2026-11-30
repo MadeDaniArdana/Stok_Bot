@@ -173,7 +173,7 @@ export default async function PrintDistributionPage({ params }: { params: Promis
             <table className="mt-4 text-[12px] font-bold">
               <tbody>
                 <tr><td className="w-32 py-0.5">Kepada</td><td>: {distribution.recipientUnit}</td></tr>
-                {group.id !== 'LOGISTIK' && (
+                {group.id !== 'LOGISTIK' && group.id !== 'SOUVENIR' && (
                   <tr><td className="py-0.5">No. Nota Pesanan</td><td>: {distribution.orderNumber || '-'}</td></tr>
                 )}
                 <tr><td className="py-0.5">Tgl Pesanan</td><td>: {longDate(distribution.distributedAt)}</td></tr>

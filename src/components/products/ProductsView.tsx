@@ -426,7 +426,7 @@ Alasan: ${adjReason.trim()}`)) return;
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {group
               ? `${group.description} Kelola data barang, tambah stok, dan batas minimum persediaan.`
-              : 'Seluruh barang dari jenis Peralatan Listrik, Logistik, dan ATK'}
+              : 'Seluruh barang dari jenis Peralatan Listrik, Logistik, ATK, dan Souvenir'}
           </p>
         </div>
 

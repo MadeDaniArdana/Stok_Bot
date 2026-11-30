@@ -14,6 +14,7 @@
     "db:seed-distribusi": "node --env-file=.env prisma/seed-distribusi.js",
     "db:seed-pdf": "node --env-file=.env prisma/seed-from-pdf.js",
     "db:seed-templates": "node --env-file=.env prisma/seed-listrik-and-templates.js",
+    "db:seed-souvenir": "node --env-file=.env prisma/seed-souvenir.js",
     "admin:reset": "node --env-file=.env prisma/reset-admin.js",
     "db:snapshot-reset": "node --env-file=.env prisma/reset-stock-snapshot.js",
     "db:satuan-ukuran": "node --env-file=.env prisma/update-satuan-ukuran.js",

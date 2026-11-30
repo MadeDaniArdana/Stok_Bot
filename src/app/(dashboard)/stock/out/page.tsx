@@ -9,7 +9,7 @@ export default function StockOutPage() {
       </div>
       <h1 className="mt-4 text-xl font-bold text-slate-900">Pencatatan Barang Keluar</h1>
       <p className="mt-2 text-sm leading-6 text-slate-600">
-        Barang keluar dicatat melalui <strong>Form Distribusi</strong> (Peralatan Listrik, Logistik, ATK) atau
+        Barang keluar dicatat melalui <strong>Form Distribusi</strong> (Peralatan Listrik, Logistik, ATK, Souvenir) atau
         melalui tugas pemasangan di Telegram yang mengurangi stok setelah pemasang mengirim foto bukti.
       </p>
       <Link
