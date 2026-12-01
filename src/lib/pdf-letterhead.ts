@@ -1,12 +1,26 @@
-﻿import type { jsPDF } from 'jspdf';
+import type { jsPDF } from 'jspdf';
+
+let letterheadCache: Promise<Uint8Array | null> | null = null;
+
+function loadLetterheadImage(): Promise<Uint8Array | null> {
+  if (!letterheadCache) {
+    letterheadCache = fetch('/kop-pengajuan-atk.png')
+      .then(async (response) => (response.ok ? new Uint8Array(await response.arrayBuffer()) : null))
+      .catch(() => null)
+      .then((image) => {
+        // Jangan simpan hasil gagal agar percobaan berikutnya tetap bisa mengambil ulang.
+        if (!image) letterheadCache = null;
+        return image;
+      });
+  }
+  return letterheadCache;
+}
 
 export async function addPdfLetterhead(doc: jsPDF, margin: number, ruleY: number) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const width = 82;
-  const height = width * 138 / 719;
-  const image = await fetch('/kop-pengajuan-atk.png')
-    .then(async (response) => response.ok ? new Uint8Array(await response.arrayBuffer()) : null)
-    .catch(() => null);
+  const height = (width * 138) / 719;
+  const image = await loadLetterheadImage();
   if (image) {
     doc.addImage(image, 'PNG', (pageWidth - width) / 2, ruleY - height - 6, width, height);
   } else {

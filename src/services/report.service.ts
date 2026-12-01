@@ -19,6 +19,44 @@ const movementDistributionJoin = Prisma.sql`
   LEFT JOIN "Distribution" d ON d.id = di."distributionId"`;
 const movementDate = Prisma.sql`COALESCE(d."distributedAt", m."createdAt")`;
 
+interface StockDelta {
+  productId: string;
+  firstDate: Date;
+  hasMovement: boolean;
+  afterDelta: number;
+  periodDelta: number;
+  inQty: number;
+  outQty: number;
+  cancelOut: number;
+  cancelIn: number;
+  adjustment: number;
+}
+
+function calculateStockPosition(currentStock: number, delta?: StockDelta) {
+  const closingStock = currentStock - (delta?.afterDelta ?? 0);
+  return {
+    closingStock,
+    openingStock: closingStock - (delta?.periodDelta ?? 0),
+    inQty: (delta?.inQty ?? 0) - (delta?.cancelIn ?? 0),
+    outQty: (delta?.outQty ?? 0) - (delta?.cancelOut ?? 0),
+    adjustment: delta?.adjustment ?? 0,
+    hasMovement: delta?.hasMovement ?? false,
+  };
+}
+
+function queryDistributionUnits(start: Date, end: Date, stockGroup?: StockGroup) {
+  return prisma.$queryRaw<{ unit: string; distributions: number; itemLines: number }[]>`
+    SELECT d."recipientUnit" AS unit,
+           COUNT(DISTINCT d.id)::int AS distributions,
+           COUNT(i.id)::int AS "itemLines"
+    FROM "Distribution" d
+    LEFT JOIN "DistributionItem" i ON i."distributionId" = d.id
+    WHERE d.status = 'COMPLETED' AND d."distributedAt" >= ${start} AND d."distributedAt" < ${end}
+      ${stockGroup ? Prisma.sql`AND d."stockGroup" = ${stockGroup}` : Prisma.empty}
+    GROUP BY d."recipientUnit"
+  `;
+}
+
 function queryStockDeltas(
   db: Pick<Prisma.TransactionClient, '$queryRaw'>, start: Date, end: Date,
   { stockGroup, productIds, recordedFrom }: { stockGroup?: StockGroup; productIds?: string[]; recordedFrom?: Date },
@@ -27,18 +65,7 @@ function queryStockDeltas(
       JOIN "Product" p ON p.id = m."productId"
       JOIN "Category" c ON c.id = p."categoryId" AND c."stockGroup" = ${stockGroup}
     ` : Prisma.empty;
-  return db.$queryRaw<Array<{
-    productId: string;
-    firstDate: Date;
-    hasMovement: boolean;
-    afterDelta: number;
-    periodDelta: number;
-    inQty: number;
-    outQty: number;
-    cancelOut: number;
-    cancelIn: number;
-    adjustment: number;
-  }>>`
+  return db.$queryRaw<StockDelta[]>`
     WITH movements AS (
       SELECT m."productId", m.type, m."stockAfter" - m."stockBefore" AS delta, ${movementDate} AS date,
              (${movementDate} >= ${start} AND ${movementDate} < ${end}
@@ -349,7 +376,7 @@ export class ReportService {
       outByProduct,
       trendRows,
       recentActivities,
-      periodDistributions,
+      distributionUnits,
       position,
     ] = await Promise.all([
       prisma.product.findMany({
@@ -377,14 +404,7 @@ export class ReportService {
         orderBy: { createdAt: 'desc' },
         take: 8,
       }),
-      prisma.distribution.findMany({
-        where: {
-          status: 'COMPLETED',
-          distributedAt: { gte: start, lt: end },
-          ...(stockGroup ? { stockGroup } : {}),
-        },
-        select: { recipientUnit: true, stockGroup: true, _count: { select: { items: true } } },
-      }),
+      queryDistributionUnits(start, end, stockGroup),
       this.getStockPositionReport(range, stockGroup),
     ]);
 
@@ -450,12 +470,12 @@ export class ReportService {
 
     // Unit / Gedung paling aktif menerima distribusi
     const unitMap = new Map<string, { unit: string; distributions: number; itemLines: number }>();
-    for (const dist of periodDistributions) {
-      const name = dist.recipientUnit.trim();
+    for (const dist of distributionUnits) {
+      const name = dist.unit.trim();
       if (!name) continue;
       const entry = unitMap.get(name) ?? { unit: name, distributions: 0, itemLines: 0 };
-      entry.distributions += 1;
-      entry.itemLines += dist._count.items;
+      entry.distributions += dist.distributions;
+      entry.itemLines += dist.itemLines;
       unitMap.set(name, entry);
     }
     const topUnits = Array.from(unitMap.values())
@@ -591,19 +611,11 @@ export class ReportService {
     const byId = new Map(deltas.map((row) => [row.productId, row]));
     return products.map((product) => {
       const row = byId.get(product.id);
-      const closingStock = product.currentStock - (row?.afterDelta ?? 0);
-      const adjustment = row?.adjustment ?? 0;
-      const openingStock = closingStock - (row?.periodDelta ?? 0);
+      const { closingStock, openingStock, adjustment, inQty, outQty, hasMovement } =
+        calculateStockPosition(product.currentStock, row);
       const visible = (product.createdAt < end || (row?.firstDate ?? end) < end) &&
-        (product.isActive || row?.hasMovement || openingStock !== 0 || closingStock !== 0);
-      return {
-        ...product,
-        monthPosition: visible ? {
-          closingStock, adjustment,
-          inQty: (row?.inQty ?? 0) - (row?.cancelIn ?? 0),
-          outQty: (row?.outQty ?? 0) - (row?.cancelOut ?? 0),
-        } : null,
-      };
+        (product.isActive || hasMovement || openingStock !== 0 || closingStock !== 0);
+      return { ...product, monthPosition: visible ? { closingStock, adjustment, inQty, outQty } : null };
     });
   }
 
@@ -630,14 +642,7 @@ export class ReportService {
     const rows = products
       .filter((p) => p.createdAt < end || (deltaById.get(p.id)?.firstDate ?? end) < end)
       .map((p) => {
-        const d = deltaById.get(p.id);
-        const closingStock = p.currentStock - (d?.afterDelta ?? 0);
-        const netIncoming = Number(d?.inQty ?? 0) - Number(d?.cancelIn ?? 0);
-        const netOutgoing = Number(d?.outQty ?? 0) - Number(d?.cancelOut ?? 0);
-        const adjustment = Number(d?.adjustment ?? 0);
-        const openingStock = closingStock - Number(d?.periodDelta ?? 0);
-        const inQty = netIncoming;
-        const outQty = netOutgoing;
+        const position = calculateStockPosition(p.currentStock, deltaById.get(p.id));
         const group = getStockGroup(p.category?.stockGroup);
         return {
           id: p.id,
@@ -651,13 +656,8 @@ export class ReportService {
           packUnit: p.packUnit,
           packSize: p.packSize,
           isActive: p.isActive,
-          hasMovement: d?.hasMovement ?? false,
-          openingStock,
-          inQty,
-          totalAvailable: openingStock + inQty,
-          outQty,
-          adjustment,
-          closingStock,
+          ...position,
+          totalAvailable: position.openingStock + position.inQty,
         };
       })
       // Barang nonaktif hanya tampil bila masih ada stok atau ada transaksi di periode ini.

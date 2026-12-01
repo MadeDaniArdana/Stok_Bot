@@ -2,6 +2,7 @@ import { isIP } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { verifyPassword } from '@/lib/password';
 import { createSessionToken, SESSION_COOKIE, SESSION_MAX_AGE } from '@/lib/session';
 
@@ -69,7 +70,8 @@ async function pruneExpiredAttempts() {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => null);
+    const { body, status } = await readBoundedJson(req, 8 * 1024);
+    if (status === 413) return NextResponse.json({ error: 'Data login terlalu besar.' }, { status });
     const email = body?.email;
     const password = body?.password;
     if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || email.length > 254 || !password || password.length > 1024) {
@@ -90,7 +92,10 @@ export async function POST(req: NextRequest) {
     }
     await reserveLoginAttempt(getClientIp(req), normalizedEmail);
 
-    const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    const user = await prisma.user.findUnique({
+      where: { email: normalizedEmail },
+      select: { id: true, name: true, email: true, passwordHash: true, role: true, isActive: true, sessionVersion: true },
+    });
     // Tetap jalankan scrypt untuk mencegah enumerasi akun lewat perbedaan waktu respons.
     const valid = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
     if (!user || !user.passwordHash || !valid || !user.isActive || (user.role !== 'ADMIN' && user.role !== 'DIVISI')) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/error-log';
 import { requireAdmin } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { prisma } from '@/lib/prisma';
 import { DEFAULT_STOCK_GROUP, isStockGroup, parseStockGroup } from '@/lib/stock-groups';
 
@@ -30,9 +31,22 @@ export async function POST(req: NextRequest) {
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
 
-    const { name, description, stockGroup } = await req.json();
-    if (!name || !name.trim()) {
+    const { body, status } = await readBoundedJson(req, 16 * 1024);
+    if (!body) {
+      return NextResponse.json(
+        { error: status === 413 ? 'Ukuran data terlalu besar.' : 'Data kategori tidak valid.' },
+        { status }
+      );
+    }
+    const { name, description, stockGroup } = body;
+    if (typeof name !== 'string' || !name.trim()) {
       return NextResponse.json({ error: 'Nama kategori wajib diisi' }, { status: 400 });
+    }
+    if (name.trim().length > 100) {
+      return NextResponse.json({ error: 'Nama kategori maksimal 100 karakter.' }, { status: 400 });
+    }
+    if (description !== undefined && description !== null && (typeof description !== 'string' || description.trim().length > 300)) {
+      return NextResponse.json({ error: 'Deskripsi kategori maksimal 300 karakter.' }, { status: 400 });
     }
 
     const existing = await prisma.category.findUnique({
@@ -46,7 +60,7 @@ export async function POST(req: NextRequest) {
     const category = await prisma.category.create({
       data: {
         name: name.trim(),
-        description: description?.trim() || null,
+        description: typeof description === 'string' && description.trim() ? description.trim() : null,
         stockGroup: isStockGroup(stockGroup) ? stockGroup : DEFAULT_STOCK_GROUP,
       },
     });

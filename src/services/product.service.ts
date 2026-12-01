@@ -129,8 +129,11 @@ export class ProductService {
     const { name, description, categoryId, unit, minimumStock, initialStock, actorUserId, receipt } = input;
 
     if (!name || !name.trim()) throw new Error('Nama barang wajib diisi.');
+    if (name.trim().length > 200) throw new Error('Nama barang maksimal 200 karakter.');
+    if (description && description.trim().length > 1000) throw new Error('Deskripsi barang maksimal 1000 karakter.');
     if (!categoryId || !categoryId.trim()) throw new Error('Kategori barang wajib dipilih.');
     if (!unit || !unit.trim()) throw new Error('Satuan dasar barang wajib diisi.');
+    if (unit.trim().length > 50) throw new Error('Satuan dasar barang maksimal 50 karakter.');
     if (!Number.isSafeInteger(minimumStock) || minimumStock < 0) throw new Error('Stok minimum harus bilangan bulat yang tidak negatif.');
     if (!Number.isSafeInteger(initialStock) || initialStock < 0) throw new Error('Stok wajib diisi dengan bilangan bulat yang tidak negatif.');
 
@@ -175,8 +178,16 @@ export class ProductService {
   }
 
   static async updateProduct(id: string, input: UpdateProductInput) {
-    if (input.unit !== undefined && !normalizeProductUnit(input.unit)) {
-      throw new Error('Satuan dasar barang wajib diisi.');
+    if (input.name !== undefined && input.name.trim().length > 200) {
+      throw new Error('Nama barang maksimal 200 karakter.');
+    }
+    if (input.description !== undefined && input.description.trim().length > 1000) {
+      throw new Error('Deskripsi barang maksimal 1000 karakter.');
+    }
+    if (input.unit !== undefined) {
+      const normalized = normalizeProductUnit(input.unit);
+      if (!normalized) throw new Error('Satuan dasar barang wajib diisi.');
+      if (normalized.length > 50) throw new Error('Satuan dasar barang maksimal 50 karakter.');
     }
     if (
       input.minimumStock !== undefined &&

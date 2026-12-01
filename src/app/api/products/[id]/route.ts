@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/error-log';
 import { isUserFacingError } from '@/lib/api-errors';
 import { requireAdmin } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { ProductService } from '@/services/product.service';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -26,8 +27,24 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     if (auth.error) return auth.error;
     const { id } = await params;
 
-    const body = await req.json();
-    const updated = await ProductService.updateProduct(id, body);
+    const { body, status } = await readBoundedJson(req, 32 * 1024);
+    if (!body) {
+      return NextResponse.json(
+        { error: status === 413 ? 'Ukuran data terlalu besar.' : 'Data barang tidak valid.' },
+        { status }
+      );
+    }
+    const updated = await ProductService.updateProduct(id, {
+      name: typeof body.name === 'string' ? body.name : undefined,
+      description: typeof body.description === 'string' ? body.description : undefined,
+      categoryId: body.categoryId === null || typeof body.categoryId === 'string' ? body.categoryId : undefined,
+      unit: typeof body.unit === 'string' ? body.unit : undefined,
+      minimumStock: body.minimumStock !== undefined ? Number(body.minimumStock) : undefined,
+      subUnit: typeof body.subUnit === 'string' ? body.subUnit : undefined,
+      packSize: body.packSize !== undefined ? Number(body.packSize) : undefined,
+      packUnit: typeof body.packUnit === 'string' ? body.packUnit : undefined,
+      removePack: typeof body.removePack === 'boolean' ? body.removePack : undefined,
+    });
     return NextResponse.json({ success: true, product: updated });
   } catch (error: any) {
     if (isUserFacingError(error)) return NextResponse.json({ error: error.message }, { status: 400 });

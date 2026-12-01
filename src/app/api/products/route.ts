@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/error-log';
 import { isUserFacingError } from '@/lib/api-errors';
 import { requireAdmin } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { ProductService } from '@/services/product.service';
 import { prisma } from '@/lib/prisma';
 import { getReportMonthRange, getStockOpeningBalance } from '@/lib/report-period';
@@ -50,8 +51,31 @@ export async function POST(req: NextRequest) {
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
 
-    const body = await req.json();
-    const product = await ProductService.createProduct({ ...body, actorUserId: auth.user.id });
+    const { body, status } = await readBoundedJson(req, 32 * 1024);
+    if (!body) {
+      return NextResponse.json(
+        { error: status === 413 ? 'Ukuran data terlalu besar.' : 'Data barang tidak valid.' },
+        { status }
+      );
+    }
+    const rawReceipt = body.receipt && typeof body.receipt === 'object' && !Array.isArray(body.receipt)
+      ? (body.receipt as Record<string, unknown>)
+      : undefined;
+    const product = await ProductService.createProduct({
+      name: typeof body.name === 'string' ? body.name : '',
+      description: typeof body.description === 'string' ? body.description : undefined,
+      categoryId: typeof body.categoryId === 'string' ? body.categoryId : '',
+      unit: typeof body.unit === 'string' ? body.unit : '',
+      minimumStock: Number(body.minimumStock),
+      initialStock: Number(body.initialStock),
+      actorUserId: auth.user.id,
+      receipt: rawReceipt
+        ? {
+            notes: typeof rawReceipt.notes === 'string' ? rawReceipt.notes : undefined,
+            referenceId: typeof rawReceipt.referenceId === 'string' ? rawReceipt.referenceId : undefined,
+          }
+        : undefined,
+    });
     return NextResponse.json({ success: true, product }, { status: 201 });
   } catch (error: any) {
     if (isUserFacingError(error)) return NextResponse.json({ error: error.message }, { status: 400 });

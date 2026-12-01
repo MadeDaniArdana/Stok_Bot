@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/error-log';
 import { isUserFacingError } from '@/lib/api-errors';
 import { requireAdmin, SAFE_USER_SELECT } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/password';
 import { normalizeDivisionName } from '@/lib/division-options';
@@ -32,10 +33,20 @@ export async function POST(req: NextRequest) {
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
 
-    const { name, email, role, password, telegramUserId, telegramUsername, divisionName, requestTemplateId } = await req.json();
+    const { body, status } = await readBoundedJson(req, 16 * 1024);
+    if (!body) {
+      return NextResponse.json(
+        { error: status === 413 ? 'Ukuran data terlalu besar.' : 'Data pengguna tidak valid.' },
+        { status }
+      );
+    }
+    const { name, email, role, password, telegramUserId, telegramUsername, divisionName, requestTemplateId } = body;
 
     if (typeof name !== 'string' || !name.trim() || typeof email !== 'string' || !email.trim()) {
       return NextResponse.json({ error: 'Nama dan email wajib diisi' }, { status: 400 });
+    }
+    if (name.trim().length > 120 || email.trim().length > 254) {
+      return NextResponse.json({ error: 'Nama maksimal 120 karakter dan email maksimal 254 karakter.' }, { status: 400 });
     }
 
     const newRole = role === 'ADMIN' ? 'ADMIN' : role === 'DIVISI' ? 'DIVISI' : 'USER';
@@ -72,7 +83,7 @@ export async function POST(req: NextRequest) {
         email: email.trim().toLowerCase(),
         role: newRole,
         divisionName: newRole === 'DIVISI' ? division : null,
-        requestTemplateId: newRole === 'DIVISI' ? requestTemplateId || null : null,
+        requestTemplateId: newRole === 'DIVISI' && typeof requestTemplateId === 'string' && requestTemplateId ? requestTemplateId : null,
         passwordHash: hasPassword ? await hashPassword(password) : undefined,
         isActive: true,
         ...(telegramUserId
@@ -81,7 +92,7 @@ export async function POST(req: NextRequest) {
                 create: {
                   telegramUserId: String(telegramUserId).trim(),
                   telegramChatId: String(telegramUserId).trim(),
-                  username: telegramUsername ? telegramUsername.trim() : null,
+                  username: typeof telegramUsername === 'string' && telegramUsername.trim() ? telegramUsername.trim() : null,
                   isActive: true,
                 },
               },

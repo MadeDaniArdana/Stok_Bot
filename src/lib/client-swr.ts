@@ -11,7 +11,12 @@ interface CacheEntry<T> {
 
 const MAX_CACHE_ENTRIES = 80;
 const cache = new Map<string, CacheEntry<unknown>>();
-const inflight = new Map<string, Promise<unknown>>();
+interface PendingRequest {
+  promise: Promise<unknown>;
+  shared: boolean;
+}
+
+const inflight = new Map<string, PendingRequest>();
 
 export function getSwrCache<T>(key: string): T | undefined {
   return cache.get(key)?.data as T | undefined;
@@ -26,9 +31,8 @@ export function setSwrCache<T>(key: string, data: T): void {
 }
 
 export function invalidateSwrPrefix(prefix: string): void {
-  cache.forEach((_entry, key) => {
-    if (key.startsWith(prefix)) cache.delete(key);
-  });
+  for (const key of cache.keys()) if (key.startsWith(prefix)) cache.delete(key);
+  for (const key of inflight.keys()) if (key.startsWith(prefix)) inflight.delete(key);
 }
 
 export function clearSwrCache(): void {
@@ -38,8 +42,8 @@ export function clearSwrCache(): void {
 
 export function fetchSwrJson<T>(url: string, options?: { force?: boolean; signal?: AbortSignal }): Promise<T> {
   if (!options?.force) {
-    const running = inflight.get(url) as Promise<T> | undefined;
-    if (running) return running;
+    const running = inflight.get(url);
+    if (running?.shared) return running.promise as Promise<T>;
   }
 
   const promise = fetch(url, { signal: options?.signal })
@@ -48,21 +52,20 @@ export function fetchSwrJson<T>(url: string, options?: { force?: boolean; signal
       if (!res.ok) {
         throw new Error((json && typeof json.error === 'string' && json.error) || `Gagal memuat ${url}`);
       }
-      setSwrCache(url, json);
+      if (inflight.get(url)?.promise === promise) setSwrCache(url, json);
       return json as T;
     })
     .finally(() => {
-      if (inflight.get(url) === promise) inflight.delete(url);
+      if (inflight.get(url)?.promise === promise) inflight.delete(url);
     });
 
-  if (!options?.signal) {
-    inflight.set(url, promise);
-  }
+  inflight.set(url, { promise, shared: !options?.signal });
   return promise;
 }
 
 /** Hangatkan cache di latar belakang bila belum ada atau sudah melewati maxAgeMs. */
 export function prefetchSwrJson(url: string, maxAgeMs = 30_000): void {
+  if (inflight.has(url)) return;
   const existing = cache.get(url);
   if (existing && Date.now() - existing.fetchedAt < maxAgeMs) return;
   fetchSwrJson(url).catch(() => undefined);

@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { TelegramService } from '@/services/telegram.service';
 import { logError } from '@/lib/error-log';
 import {
@@ -45,17 +46,23 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const payload = await req.json();
-    const callback = payload?.callback_query;
-    chatId = payload?.message?.chat?.id ?? callback?.message?.chat?.id;
+    const { body: payload, status } = await readBoundedJson(req, 512 * 1024);
+    if (!payload) {
+      return NextResponse.json({ error: status === 413 ? 'Payload too large' : 'Invalid JSON payload' }, { status });
+    }
+    const callback = payload.callback_query as { id?: string; message?: { chat?: { id?: string | number }; message_id?: number } } | undefined;
+    const message = payload.message as { chat?: { id?: string | number } } | undefined;
+    chatId = message?.chat?.id ?? callback?.message?.chat?.id;
     callbackQueryId = callback?.id;
 
-    if (!payload || !payload.update_id) {
+    if (typeof payload.update_id !== 'number' && typeof payload.update_id !== 'string') {
       return NextResponse.json({ error: 'Invalid payload: update_id missing' }, { status: 400 });
     }
 
     // 2. Proses pesan bisnis
-    const result = await TelegramService.handleWebhookUpdate(payload);
+    const result = await TelegramService.handleWebhookUpdate(
+      payload as unknown as Parameters<typeof TelegramService.handleWebhookUpdate>[0]
+    );
 
     if (callbackQueryId) await answerTelegramCallbackQuery(callbackQueryId);
 

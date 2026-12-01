@@ -365,7 +365,7 @@ export default function CategoriesPage() {
                 <legend className="block font-semibold text-slate-700 mb-1">
                   Jenis Stok <span className="text-rose-500">*</span>
                 </legend>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
                   {STOCK_GROUPS.map((g) => (
                     <label
                       key={g.id}

@@ -1,40 +1,38 @@
 'use client';
 
-import { ModalOverlay } from '@/components/ui/ModalOverlay';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { UnitInput } from '@/components/products/UnitInput';
-import { formatStock } from '@/lib/product-units';
-import { checkPackSetup, type PackCheck } from '@/lib/unit-guard';
-import { cn } from '@/lib/cn';
-import { getStockGroup, type StockGroup } from '@/lib/stock-groups';
-import { getCurrentReportMonth } from '@/lib/report-period';
-
-import React, { useState, useEffect, useRef, Suspense } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
-  Plus,
-  Search,
-  Edit2,
-  Power,
-  Trash2,
-  Scale,
-  AlertTriangle,
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
-  X,
+  Edit2,
+  Plus,
+  Power,
+  Search,
+  Trash2,
 } from 'lucide-react';
+import { ModalOverlay } from '@/components/ui/ModalOverlay';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/components/layout/AuthContext';
+import { cn } from '@/lib/cn';
 import { fetchSwrJson, getSwrCache, invalidateSwrPrefix } from '@/lib/client-swr';
 import { clearDistributionBootstrapCache } from '@/lib/distribution-bootstrap';
+import { getCurrentReportMonth } from '@/lib/report-period';
+import { getStockGroup, type StockGroup } from '@/lib/stock-groups';
 
-// Form Barang Masuk hanya dipakai di dalam modal, jadi kodenya dimuat saat modal dibuka.
+// Form Barang Masuk & Modal Edit hanya dipakai saat modal dibuka, jadi dimuat malas agar bundel awal ringan.
 const StockEntryForm = dynamic(
   () => import('@/components/products/StockEntryForm').then((mod) => mod.StockEntryForm),
   { ssr: false, loading: () => <p className="p-6 text-sm text-slate-500">Memuat formulir...</p> }
 );
 
-/** Baris laporan posisi stok -> Map per id barang. */
+const ProductEditModal = dynamic(
+  () => import('@/components/products/ProductEditModal').then((mod) => mod.ProductEditModal),
+  { ssr: false }
+);
+
 /** Label bulan "2026-11" -> "November 2026". */
 function monthLabel(value: string) {
   const [y, m] = value.split('-').map(Number);
@@ -58,7 +56,7 @@ function ProductsContent({ stockGroup }: { stockGroup: StockGroup | null }) {
   const [stockStatus, setStockStatus] = useState(searchParams.get('stockStatus') || 'all');
   const [status, setStatus] = useState('all');
 
-  const currentMonth = getCurrentReportMonth();
+  const currentMonth = useMemo(() => getCurrentReportMonth(), []);
   const [periodMonth, setPeriodMonth] = useState(currentMonth);
   const isCurrentMonth = periodMonth === currentMonth;
 
@@ -84,8 +82,12 @@ function ProductsContent({ stockGroup }: { stockGroup: StockGroup | null }) {
   const openingBalanceLabel = openingBalance?.month === periodMonth ? openingBalance.label : null;
   const [categories, setCategories] = useState<any[]>(() => getSwrCache<any[]>('/api/categories') || []);
   const [loading, setLoading] = useState(() => !getSwrCache<any>(initialProductsUrl));
+
   // Halaman per jenis (/products/atk, dst.) hanya menampilkan kategori & barang jenis tersebut.
-  const visibleCategories = stockGroup ? categories.filter((c) => c.stockGroup === stockGroup) : categories;
+  const visibleCategories = useMemo(
+    () => (stockGroup ? categories.filter((c) => c.stockGroup === stockGroup) : categories),
+    [categories, stockGroup]
+  );
 
   // Modals
   const [stockEntry, setStockEntry] = useState<{ productId?: string; mode: 'existing' | 'new' } | null>(null);
@@ -113,30 +115,6 @@ function ProductsContent({ stockGroup }: { stockGroup: StockGroup | null }) {
     router.replace(`${pathname}${query.size ? `?${query.toString()}` : ''}`, { scroll: false });
   };
 
-  // Form State
-  const [formName, setFormName] = useState('');
-  const [formCategoryId, setFormCategoryId] = useState('');
-  const [formUnit, setFormUnit] = useState('pcs');
-  const [formSubUnit, setFormSubUnit] = useState('');
-  const [formPackSize, setFormPackSize] = useState('');
-  // Edit kemasan untuk barang yang sudah berkemasan.
-  const [formPackUnit, setFormPackUnit] = useState('');
-  const [formRemovePack, setFormRemovePack] = useState(false);
-  // Barang tanpa satuan beli: aktifkan "1 <satuan beli> = <isi> <satuan dasar>".
-  const [formUsePack, setFormUsePack] = useState(false);
-  // Angka stok yang tersimpan sekarang dihitung dalam satuan beli atau satuan dasar (null = tebak otomatis).
-  const [formStockInManual, setFormStockInManual] = useState<'beli' | 'dasar' | null>(null);
-  const [formMinStock, setFormMinStock] = useState('5');
-  const [formDesc, setFormDesc] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Penyesuaian stok (stok opname) di modal edit.
-  const [adjQty, setAdjQty] = useState('');
-  const [adjUnit, setAdjUnit] = useState<'base' | 'pack'>('base');
-  const [adjReason, setAdjReason] = useState('');
-  const [adjSubmitting, setAdjSubmitting] = useState(false);
-
-  // Fetch products
   // Penanda permintaan terbaru + AbortController agar respons lama tidak menimpa hasil filter terbaru.
   const latestRequest = useRef(0);
   const fetchAbortRef = useRef<AbortController | null>(null);
@@ -168,18 +146,10 @@ function ProductsContent({ stockGroup }: { stockGroup: StockGroup | null }) {
     }
   };
 
-  // Fetch categories
-  const fetchCategories = async () => {
-    try {
-      const data = await fetchSwrJson<any[]>('/api/categories');
-      setCategories(data || []);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
   useEffect(() => {
-    fetchCategories();
+    fetchSwrJson<any[]>('/api/categories')
+      .then((data) => setCategories(data || []))
+      .catch((e) => console.error(e));
   }, []);
 
   useEffect(() => {
@@ -190,176 +160,18 @@ function ProductsContent({ stockGroup }: { stockGroup: StockGroup | null }) {
   useEffect(() => {
     fetchProducts();
     return () => fetchAbortRef.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedSearch, categoryId, stockStatus, status, stockGroup, periodMonth]);
 
-  // Open Edit Modal
-  const openEdit = (p: any) => {
-    setEditingProduct(p);
-    setFormName(p.name);
-    setFormCategoryId(p.categoryId || '');
-    setFormUnit(p.unit);
-    setFormSubUnit('');
-    setFormPackSize(p.packSize ? String(p.packSize) : '');
-    setFormPackUnit(p.packUnit || '');
-    setFormRemovePack(false);
-    setFormUsePack(false);
-    setFormStockInManual(null);
-    setFormMinStock(String(p.minimumStock));
-    setFormDesc(p.description || '');
-    setAdjQty('');
-    setAdjUnit('base');
-    setAdjReason('');
-  };
-
-  // Stok fisik yang diisi, dikonversi ke satuan dasar.
-  const adjActual = (() => {
-    if (!editingProduct || adjQty.trim() === '') return null;
-    const n = Number(adjQty);
-    if (!Number.isFinite(n) || n < 0) return null;
-    const factor = adjUnit === 'pack' && editingProduct.packSize ? editingProduct.packSize : 1;
-    const base = n * factor;
-    return Number.isSafeInteger(base) ? base : null;
-  })();
-  const adjDiff = adjActual === null || !editingProduct ? null : adjActual - editingProduct.currentStock;
-
-  const refreshAfterStockChange = () => {
+  const invalidateAndReload = (includeStockPrefix = false) => {
     invalidateSwrPrefix('/api/products');
     invalidateSwrPrefix('/api/reports');
-    invalidateSwrPrefix('/api/stock');
+    if (includeStockPrefix) invalidateSwrPrefix('/api/stock');
     clearDistributionBootstrapCache();
     fetchProducts(true);
   };
 
-  const handleAdjust = async () => {
-    if (!editingProduct || adjActual === null || !adjDiff) return;
-    if (!adjReason.trim()) {
-      showToast('Alasan Wajib Diisi', 'Tulis alasan penyesuaian, mis. hasil stok opname, barang rusak, atau salah input.', 'error');
-      return;
-    }
-    const sign = adjDiff > 0 ? '+' : '-';
-    if (!confirm(`Sesuaikan stok "${editingProduct.name}"?
-
-${formatStock(editingProduct, editingProduct.currentStock)} -> ${formatStock(editingProduct, adjActual)} (${sign}${formatStock(editingProduct, Math.abs(adjDiff))})
-
-Alasan: ${adjReason.trim()}`)) return;
-
-    try {
-      setAdjSubmitting(true);
-      const res = await fetch('/api/stock/adjust', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ productId: editingProduct.id, actualStock: adjActual, reason: adjReason.trim() }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Penyesuaian gagal disimpan.');
-
-      showToast('Stok Disesuaikan', `Stok "${editingProduct.name}" sekarang ${formatStock(editingProduct, adjActual)}.`);
-      setEditingProduct({ ...editingProduct, currentStock: adjActual });
-      setAdjQty('');
-      setAdjReason('');
-      refreshAfterStockChange();
-    } catch (err: any) {
-      showToast('Gagal Menyesuaikan', err.message, 'error');
-    } finally {
-      setAdjSubmitting(false);
-    }
-  };
-
-  // Satuan stok sekarang: otomatis "beli" bila nama satuan beli sama dengan satuan barang saat ini.
-  const stockIn: 'beli' | 'dasar' =
-    formStockInManual ??
-    (editingProduct && formPackUnit.trim().toLowerCase() === String(editingProduct.unit).toLowerCase() ? 'beli' : 'dasar');
-
-  // Pengaturan kemasan yang sedang diisi: "1 <pack> = <size> <base>".
-  const packDraft: { pack: string; size: number; base: string; stock: number } | null = (() => {
-    if (!editingProduct) return null;
-    const size = Number(formPackSize);
-    if (editingProduct.packSize) {
-      return formRemovePack ? null : { pack: formPackUnit, size, base: formUnit, stock: editingProduct.currentStock };
-    }
-    if (formUsePack && formPackUnit.trim() && formSubUnit.trim()) {
-      const factor = stockIn === 'beli' && Number.isFinite(size) && size > 0 ? size : 1;
-      return { pack: formPackUnit, size, base: formSubUnit, stock: editingProduct.currentStock * factor };
-    }
-    return null;
-  })();
-  const packCheck = packDraft && formPackSize ? checkPackSetup(packDraft.pack, packDraft.size, packDraft.base) : null;
-
-  // Tukar kemasan <-> satuan dasar bila tertukar.
-  const swapPack = () => {
-    if (!editingProduct) return;
-    if (editingProduct.packSize) {
-      const pack = formPackUnit;
-      setFormPackUnit(formUnit);
-      setFormUnit(pack);
-    } else if (formUsePack) {
-      setFormPackUnit(formSubUnit);
-      setFormSubUnit(formPackUnit);
-      // Angka stok tetap milik nama satuan yang sama, jadi perannya ikut berpindah.
-      setFormStockInManual(stockIn === 'beli' ? 'dasar' : 'beli');
-    }
-  };
-
-  // Handle Update Product
-  const handleUpdate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingProduct) return;
-    if (packCheck?.errors.length) {
-      showToast('Periksa Satuan Kemasan', packCheck.errors[0], 'error');
-      return;
-    }
-    if (packCheck?.warnings.length && packDraft) {
-      const ok = confirm(
-        `Periksa lagi pengaturan kemasan:\n\n1 ${packDraft.pack} = ${packDraft.size} ${packDraft.base}\n\n- ${packCheck.warnings.join('\n- ')}\n\nTetap simpan?`
-      );
-      if (!ok) return;
-    }
-
-    try {
-      setIsSubmitting(true);
-      const res = await fetch(`/api/products/${editingProduct.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: formName.trim(),
-          description: formDesc.trim(),
-          categoryId: formCategoryId || null,
-          ...(!editingProduct.packSize && formUsePack && formPackUnit.trim() && formSubUnit.trim()
-            ? {}
-            : { unit: formUnit.trim().toLowerCase() }),
-          minimumStock: Number(formMinStock),
-          ...(editingProduct.packSize
-            ? formRemovePack
-              ? { removePack: true }
-              : { packUnit: formPackUnit.trim().toLowerCase(), packSize: Number(formPackSize) }
-            : formUsePack && formPackUnit.trim() && formSubUnit.trim()
-              ? stockIn === 'beli'
-                ? // Angka sekarang dalam satuan beli -> dikalikan isi menjadi satuan dasar.
-                  { unit: formPackUnit.trim().toLowerCase(), subUnit: formSubUnit.trim().toLowerCase(), packSize: Number(formPackSize) }
-                : // Angka sekarang sudah dalam satuan dasar -> tidak dikonversi.
-                  { unit: formSubUnit.trim().toLowerCase(), packUnit: formPackUnit.trim().toLowerCase(), packSize: Number(formPackSize) }
-              : {}),
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Gagal memperbarui data');
-
-      showToast('Berhasil Diperbarui', `Informasi barang "${formName}" telah disimpan. SKU: ${data.product.sku}.`);
-      setEditingProduct(null);
-      resetForm();
-      invalidateSwrPrefix('/api/products');
-      invalidateSwrPrefix('/api/reports/summary');
-      clearDistributionBootstrapCache();
-      fetchProducts(true);
-    } catch (err: any) {
-      showToast('Gagal Edit', err.message, 'error');
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  // Handle Toggle Status (Soft Deactivation)
+  // Toggle Aktif/Nonaktif (soft deactivation)
   const handleToggleStatus = async (p: any) => {
     const actionLabel = p.isActive ? 'menonaktifkan' : 'mengaktifkan kembali';
     if (!confirm(`Apakah Anda yakin ingin ${actionLabel} barang "${p.name}"?`)) {
@@ -377,10 +189,7 @@ Alasan: ${adjReason.trim()}`)) return;
           ? 'Barang tidak dapat dipilih pada transaksi baru, namun histori tetap tersimpan.'
           : 'Barang kembali aktif untuk transaksi.'
       );
-      invalidateSwrPrefix('/api/products');
-      invalidateSwrPrefix('/api/reports/summary');
-      clearDistributionBootstrapCache();
-      fetchProducts(true);
+      invalidateAndReload();
     } catch (e: any) {
       showToast('Gagal', e.message, 'error');
     }
@@ -398,21 +207,10 @@ Alasan: ${adjReason.trim()}`)) return;
       if (!res.ok) throw new Error(data.error || 'Barang gagal dihapus.');
 
       showToast('Barang Dihapus', `"${p.name}" telah dihapus permanen.`);
-      invalidateSwrPrefix('/api/products');
-      invalidateSwrPrefix('/api/reports');
-      clearDistributionBootstrapCache();
-      fetchProducts(true);
+      invalidateAndReload();
     } catch (e: any) {
       showToast('Tidak Bisa Dihapus', e.message, 'error');
     }
-  };
-
-  const resetForm = () => {
-    setFormName('');
-    setFormCategoryId('');
-    setFormUnit('pcs');
-    setFormMinStock('5');
-    setFormDesc('');
   };
 
   return (
@@ -426,7 +224,7 @@ Alasan: ${adjReason.trim()}`)) return;
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {group
               ? `${group.description} Kelola data barang, tambah stok, dan batas minimum persediaan.`
-              : 'Seluruh barang dari jenis Peralatan Listrik, Logistik, ATK, dan Souvenir'}
+              : 'Seluruh barang dari jenis Peralatan Listrik, Logistik, ATK, Souvenir, dan Pakan Hewan'}
           </p>
         </div>
 
@@ -443,7 +241,6 @@ Alasan: ${adjReason.trim()}`)) return;
       {/* Filter Bar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-soft space-y-3">
         <div className={cn('grid grid-cols-1 sm:grid-cols-2 gap-3', isAdmin ? 'lg:grid-cols-5' : 'lg:grid-cols-4')}>
-          {/* Search Input */}
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
             <input
@@ -455,7 +252,6 @@ Alasan: ${adjReason.trim()}`)) return;
             />
           </div>
 
-          {/* Filter Category */}
           <div>
             <select
               value={categoryId}
@@ -471,7 +267,6 @@ Alasan: ${adjReason.trim()}`)) return;
             </select>
           </div>
 
-          {/* Filter Stock Status */}
           <div>
             <select
               value={stockStatus}
@@ -485,7 +280,6 @@ Alasan: ${adjReason.trim()}`)) return;
             </select>
           </div>
 
-          {/* Filter Active Status */}
           <div>
             <select
               value={status}
@@ -498,7 +292,6 @@ Alasan: ${adjReason.trim()}`)) return;
             </select>
           </div>
 
-          {/* Periode kolom stok */}
           {isAdmin && (
             <div className="flex items-center gap-2">
               <input
@@ -675,9 +468,8 @@ Alasan: ${adjReason.trim()}`)) return;
                         <div className="flex items-center justify-end gap-1">
                           {isAdmin && (
                             <>
-                              {/* Edit Master */}
                               <button
-                                onClick={() => openEdit(p)}
+                                onClick={() => setEditingProduct(p)}
                                 className="action-button action-icon action-edit"
                                 aria-label={`Edit ${p.name}`}
                                 title="Edit Master Barang"
@@ -685,7 +477,6 @@ Alasan: ${adjReason.trim()}`)) return;
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
 
-                              {/* Toggle Active */}
                               <button
                                 onClick={() => handleToggleStatus(p)}
                                 className={cn('action-button action-icon', p.isActive ? 'action-danger' : 'action-success')}
@@ -695,7 +486,6 @@ Alasan: ${adjReason.trim()}`)) return;
                                 <Power className="w-3.5 h-3.5" />
                               </button>
 
-                              {/* Hapus permanen */}
                               <button
                                 onClick={() => handleDelete(p)}
                                 className="action-button action-icon action-danger"
@@ -733,330 +523,29 @@ Alasan: ${adjReason.trim()}`)) return;
               onCancel={closeStockEntry}
               onSaved={() => {
                 closeStockEntry();
-                refreshAfterStockChange();
+                invalidateAndReload(true);
               }}
             />
           </div>
         </ModalOverlay>
       )}
 
-      {/* Modal Edit Master Barang */}
       {editingProduct && (
-        <ModalOverlay className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <Edit2 className="w-5 h-5 text-maroon-800" />
-                Edit Master: {editingProduct.name}
-              </h3>
-              <button
-                onClick={() => setEditingProduct(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleUpdate} className="space-y-4 pt-4 text-sm">
-              <div className="p-3 bg-amber-50 rounded-lg border border-amber-200 text-amber-800 text-[11px] leading-relaxed">
-                Stok saat ini: <strong>{formatStock(editingProduct, editingProduct.currentStock)}</strong>. Penerimaan dicatat lewat <strong>Tambah Barang / Stok</strong>, stok keluar lewat <strong>Form Distribusi</strong>. Jika jumlah fisik di gudang berbeda (stok opname, rusak, salah input), gunakan <strong>Penyesuaian Stok</strong> di bawah.
-              </div>
-
-              <div className="rounded-lg border border-sky-200 bg-sky-50/50 p-3">
-                <p className="flex items-center gap-1.5 font-semibold text-slate-700">
-                  <Scale className="h-4 w-4 text-sky-700" />
-                  Penyesuaian Stok (stok opname)
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Isi jumlah fisik yang benar-benar ada. Selisihnya dicatat di riwayat sebagai penyesuaian, bukan barang masuk/keluar.
-                </p>
-                <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={adjQty}
-                    onChange={(e) => setAdjQty(e.target.value)}
-                    placeholder="Stok sebenarnya"
-                    aria-label="Stok sebenarnya"
-                    onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-                    disabled={adjSubmitting}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-maroon-500/20 focus:border-maroon-700"
-                  />
-                  {editingProduct.packUnit && editingProduct.packSize ? (
-                    <select
-                      value={adjUnit}
-                      onChange={(e) => setAdjUnit(e.target.value as 'base' | 'pack')}
-                      aria-label="Satuan stok sebenarnya"
-                      disabled={adjSubmitting}
-                      className="px-2 py-2 border border-slate-200 rounded-lg bg-white text-xs"
-                    >
-                      <option value="base">{editingProduct.unit}</option>
-                      <option value="pack">{editingProduct.packUnit}</option>
-                    </select>
-                  ) : (
-                    <FixedUnit unit={editingProduct.unit} />
-                  )}
-                </div>
-                {adjQty.trim() !== '' && adjActual === null && (
-                  <p className="mt-1 text-[11px] text-rose-600">
-                    Jumlah harus bilangan bulat 0 atau lebih{adjUnit === 'pack' ? ` (hasil dalam ${editingProduct.unit} harus bulat)` : ''}.
-                  </p>
-                )}
-                {adjActual !== null && adjDiff !== null && (
-                  <p className={cn('mt-1 text-[11px] font-medium', adjDiff === 0 ? 'text-slate-500' : adjDiff > 0 ? 'text-emerald-700' : 'text-rose-700')}>
-                    {adjDiff === 0
-                      ? 'Sama dengan stok sistem, tidak ada selisih.'
-                      : `${formatStock(editingProduct, editingProduct.currentStock)} -> ${formatStock(editingProduct, adjActual)} (selisih ${adjDiff > 0 ? '+' : '-'}${formatStock(editingProduct, Math.abs(adjDiff))})`}
-                  </p>
-                )}
-                <input
-                  type="text"
-                  value={adjReason}
-                  onChange={(e) => setAdjReason(e.target.value)}
-                  placeholder="Alasan, mis. hasil stok opname / barang rusak / salah input"
-                  aria-label="Alasan penyesuaian"
-                    onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-                  maxLength={200}
-                  disabled={adjSubmitting}
-                  className="mt-2 w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-maroon-500/20 focus:border-maroon-700"
-                />
-                <div className="mt-2 flex justify-end">
-                  <button
-                    type="button"
-                    onClick={handleAdjust}
-                    disabled={adjSubmitting || adjActual === null || !adjDiff || !adjReason.trim()}
-                    className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-semibold disabled:opacity-50"
-                  >
-                    {adjSubmitting ? 'Menyimpan...' : 'Simpan Penyesuaian'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Kode SKU (otomatis)
-                  </label>
-                  <div className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 font-mono text-slate-600">
-                    {editingProduct.sku}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Kategori
-                  </label>
-                  <select
-                    required={Boolean(editingProduct.categoryId)}
-                    value={formCategoryId}
-                    onChange={(e) => setFormCategoryId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500/20 focus:border-maroon-700 bg-white"
-                  >
-                    {!editingProduct.categoryId && <option value="">Pilih Kategori...</option>}
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({getStockGroup(c.stockGroup).shortLabel})
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-[10px] text-slate-500">
-                    SKU otomatis mengikuti kategori jika kategori barang diubah.
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Nama Barang <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500/20 focus:border-maroon-700"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                {!editingProduct.packSize && !formUsePack && (
-                  <div>
-                    <label htmlFor="edit-product-unit" className="block font-semibold text-slate-700 mb-1">
-                      Satuan Barang
-                    </label>
-                    <UnitInput id="edit-product-unit" value={formUnit} onChange={setFormUnit} disabled={isSubmitting} />
-                  </div>
-                )}
-                <div className={editingProduct.packSize || formUsePack ? 'col-span-2' : ''}>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Batas Minimum Stok <span className="font-normal text-slate-500">(dalam {!editingProduct.packSize && formUsePack ? (stockIn === 'beli' ? formPackUnit : formSubUnit) || editingProduct.unit : formUnit || editingProduct.unit})</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={formMinStock}
-                    onChange={(e) => setFormMinStock(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500/20 focus:border-maroon-700"
-                  />
-                  {editingProduct.packSize && !formRemovePack && Number(formPackSize) >= 2 && formMinStock !== '' && (
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      = {formatStock({ unit: formUnit, packUnit: formPackUnit, packSize: Number(formPackSize) }, Number(formMinStock))}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {editingProduct.packSize ? (
-                <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="font-semibold text-slate-700">Satuan beli &amp; satuan dasar</p>
-                    <button
-                      type="button"
-                      onClick={() => setFormRemovePack((v) => !v)}
-                      disabled={isSubmitting}
-                      className="text-[11px] font-semibold text-maroon-700 hover:underline"
-                    >
-                      {formRemovePack ? 'Batal hapus satuan beli' : 'Hapus satuan beli'}
-                    </button>
-                  </div>
-                  {formRemovePack ? (
-                    <div>
-                      <label htmlFor="edit-product-unit" className="block text-[11px] text-slate-500 mb-1">Satuan barang</label>
-                      <UnitInput id="edit-product-unit" value={formUnit} onChange={setFormUnit} disabled={isSubmitting} />
-                      <p className="mt-2 text-[11px] text-amber-700">
-                        Satuan beli akan dihapus. Stok tetap dicatat dalam <strong>{formUnit || editingProduct.unit}</strong>, angkanya tidak berubah.
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      <PackSentence
-                        packField={<UnitInput id="edit-product-packunit" value={formPackUnit} onChange={setFormPackUnit} disabled={isSubmitting} compact />}
-                        sizeValue={formPackSize}
-                        onSizeChange={setFormPackSize}
-                        baseField={<UnitInput id="edit-product-unit" value={formUnit} onChange={setFormUnit} disabled={isSubmitting} compact />}
-                        onSwap={swapPack}
-                        disabled={isSubmitting}
-                      />
-                      <PackCheckPanel
-                        draft={packDraft}
-                        check={packCheck}
-                        onSwap={swapPack}
-                        onUseSize={(size) => setFormPackSize(String(size))}
-                        note="Mengubah nama satuan atau isi tidak mengubah angka stok yang tersimpan; hanya cara tampilnya."
-                      />
-                    </>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
-                  <label className="flex cursor-pointer items-start gap-2">
-                    <input
-                      type="checkbox"
-                      checked={formUsePack}
-                      disabled={isSubmitting}
-                      onChange={(e) => {
-                        setFormUsePack(e.target.checked);
-                        setFormStockInManual(null);
-                        setFormPackSize('');
-                        setFormPackUnit('');
-                        setFormSubUnit(e.target.checked ? formUnit : '');
-                      }}
-                      className="mt-0.5 h-4 w-4 accent-maroon-800"
-                    />
-                    <span>
-                      <span className="block font-semibold text-slate-700">Pakai satuan beli (opsional)</span>
-                      <span className="block text-[11px] text-slate-500">
-                        Jika barang dibeli dalam satuan lain dari saat distribusi, mis. beli per dus / liter, keluar per pcs / ml.
-                      </span>
-                    </span>
-                  </label>
-
-                  {formUsePack && (
-                    <div className="mt-3">
-                      <PackSentence
-                        packField={<UnitInput id="edit-product-packunit" value={formPackUnit} onChange={setFormPackUnit} disabled={isSubmitting} compact />}
-                        sizeValue={formPackSize}
-                        onSizeChange={setFormPackSize}
-                        baseField={<UnitInput id="edit-product-subunit" value={formSubUnit} onChange={setFormSubUnit} disabled={isSubmitting} compact />}
-                        onSwap={swapPack}
-                        disabled={isSubmitting}
-                      />
-
-                      {formPackUnit.trim() && formSubUnit.trim() && (
-                        <fieldset className="mt-3 rounded-md border border-slate-200 bg-white px-2.5 py-2">
-                          <legend className="px-1 text-[11px] font-semibold text-slate-600">
-                            Stok sekarang ({editingProduct.currentStock}) dihitung dalam:
-                          </legend>
-                          <div className="flex flex-wrap gap-4 text-xs">
-                            {(['beli', 'dasar'] as const).map((role) => (
-                              <label key={role} className="inline-flex cursor-pointer items-center gap-1.5">
-                                <input
-                                  type="radio"
-                                  name="stock-in"
-                                  checked={stockIn === role}
-                                  onChange={() => setFormStockInManual(role)}
-                                  className="accent-maroon-800"
-                                />
-                                <strong>{role === 'beli' ? formPackUnit : formSubUnit}</strong>
-                                <span className="text-slate-500">({role === 'beli' ? 'satuan beli' : 'satuan dasar'})</span>
-                              </label>
-                            ))}
-                          </div>
-                        </fieldset>
-                      )}
-
-                      <PackCheckPanel
-                        draft={packDraft}
-                        check={packCheck}
-                        onSwap={swapPack}
-                        onUseSize={(size) => setFormPackSize(String(size))}
-                        note={
-                          stockIn === 'beli'
-                            ? `Stok, batas minimum, dan riwayat akan dikalikan ${formPackSize || '?'} dan dicatat dalam ${formSubUnit || 'satuan dasar'}. Tidak bisa dibatalkan.`
-                            : `Angka stok tetap; dicatat dalam ${formSubUnit || 'satuan dasar'} tanpa konversi.`
-                        }
-                        noteTone={stockIn === 'beli' ? 'warn' : 'muted'}
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Deskripsi
-                </label>
-                <textarea
-                  rows={2}
-                  value={formDesc}
-                  onChange={(e) => setFormDesc(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-maroon-500/20 focus:border-maroon-700 resize-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setEditingProduct(null)}
-                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 font-medium"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={Boolean(packCheck?.errors.length) || isSubmitting}
-                  className="px-4 py-2 rounded-lg bg-maroon-800 hover:bg-maroon-900 active:bg-maroon-950 text-white font-semibold transition-colors disabled:opacity-50"
-                >
-                  {isSubmitting ? 'Menyimpan...' : 'Simpan Perubahan'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </ModalOverlay>
+        <ProductEditModal
+          key={editingProduct.id}
+          product={editingProduct}
+          categories={categories}
+          onClose={() => setEditingProduct(null)}
+          onStockAdjusted={(nextStock) => {
+            setEditingProduct((prev: any) => (prev ? { ...prev, currentStock: nextStock } : null));
+            invalidateAndReload(true);
+          }}
+          onUpdated={() => {
+            setEditingProduct(null);
+            invalidateAndReload();
+          }}
+        />
       )}
-
     </div>
   );
 }
@@ -1067,128 +556,5 @@ export function ProductsView({ stockGroup }: { stockGroup: StockGroup | null }) 
     <Suspense fallback={<div className="p-8 text-center text-xs text-slate-400">Memuat Master Barang...</div>}>
       <ProductsContent key={stockGroup ?? 'all'} stockGroup={stockGroup} />
     </Suspense>
-  );
-}
-
-/** Kalimat kemasan: "1 [kemasan] berisi [isi] [satuan dasar]" dengan label besar/kecil yang jelas. */
-function PackSentence({
-  packField,
-  sizeValue,
-  onSizeChange,
-  baseField,
-  onSwap,
-  disabled,
-}: {
-  packField: React.ReactNode;
-  sizeValue: string;
-  onSizeChange: (value: string) => void;
-  baseField: React.ReactNode;
-  onSwap: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto_5.5rem_minmax(0,1fr)] items-start gap-2">
-      <span className="pt-2.5 text-sm font-bold text-slate-700">1</span>
-      <div>
-        {packField}
-        <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Satuan beli (saat tambah stok)</p>
-      </div>
-      <div className="flex flex-col items-center">
-        <span className="pt-2.5 text-xs text-slate-500">berisi</span>
-        <button
-          type="button"
-          onClick={onSwap}
-          disabled={disabled}
-          title="Tukar satuan beli dan satuan dasar"
-          className="mt-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
-        >
-          ⇄ Tukar
-        </button>
-      </div>
-      <div>
-        <input
-          type="number"
-          min="2"
-          step="1"
-          required
-          value={sizeValue}
-          onChange={(e) => onSizeChange(e.target.value)}
-          placeholder="isi"
-          aria-label="Isi per kemasan"
-          className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2.5 text-center text-slate-800 focus:border-maroon-700 focus:outline-none focus:ring-2 focus:ring-maroon-500/20"
-        />
-        <p className="mt-0.5 text-center text-[10px] font-semibold uppercase tracking-wide text-slate-500">Isi</p>
-      </div>
-      <div>
-        {baseField}
-        <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Satuan dasar (kecil)</p>
-      </div>
-    </div>
-  );
-}
-
-/** Satuan yang tidak bisa diubah di mode ini (mis. satuan barang saat ini). */
-function FixedUnit({ unit }: { unit: string }) {
-  return (
-    <div className="flex h-[42px] items-center rounded-lg border border-slate-200 bg-slate-100 px-3 font-semibold text-slate-700">
-      {unit || '-'}
-    </div>
-  );
-}
-
-/** Ringkasan + pemeriksaan kemasan: kalimat hasil, contoh tampilan stok, error/peringatan dengan tombol perbaikan. */
-function PackCheckPanel({
-  draft,
-  check,
-  onSwap,
-  onUseSize,
-  note,
-  noteTone = 'muted',
-}: {
-  draft: { pack: string; size: number; base: string; stock: number } | null;
-  check: PackCheck | null;
-  onSwap: () => void;
-  onUseSize: (size: number) => void;
-  note: string;
-  noteTone?: 'muted' | 'warn';
-}) {
-  const pack = draft?.pack.trim().toLowerCase() || '';
-  const base = draft?.base.trim().toLowerCase() || '';
-  const valid = Boolean(draft && pack && base && Number.isSafeInteger(draft.size) && draft.size >= 2);
-  return (
-    <div className="mt-3 space-y-2 text-[11px]">
-      {valid && draft && (
-        <div className={cn('rounded-md border px-2.5 py-2', check?.errors.length ? 'border-rose-200 bg-rose-50' : check?.warnings.length ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50')}>
-          <p className="text-[13px] font-bold text-slate-900">
-            1 {pack} = {draft.size} {base}
-          </p>
-          <p className="text-slate-600">
-            Stok sekarang akan tampil: <strong>{formatStock({ unit: base, packUnit: pack, packSize: draft.size }, draft.stock)}</strong>
-            {' '}· contoh 1.5 {pack} = {formatStock({ unit: base, packUnit: pack, packSize: draft.size }, Math.round(draft.size * 1.5))}
-          </p>
-        </div>
-      )}
-      {check?.errors.map((msg) => (
-        <p key={msg} className="rounded-md bg-rose-50 px-2 py-1 font-medium text-rose-700">✖ {msg}</p>
-      ))}
-      {check?.warnings.map((msg) => (
-        <p key={msg} className="rounded-md bg-amber-50 px-2 py-1 text-amber-800">⚠ {msg}</p>
-      ))}
-      {(check?.maybeSwapped || check?.suggestedSize) && (
-        <div className="flex flex-wrap gap-2">
-          {check.maybeSwapped && (
-            <button type="button" onClick={onSwap} className="rounded-md border border-maroon-200 bg-white px-2 py-1 font-semibold text-maroon-800 hover:bg-maroon-50">
-              ⇄ Tukar satuan beli &amp; satuan dasar
-            </button>
-          )}
-          {check.suggestedSize && (
-            <button type="button" onClick={() => onUseSize(check.suggestedSize!)} className="rounded-md border border-maroon-200 bg-white px-2 py-1 font-semibold text-maroon-800 hover:bg-maroon-50">
-              Pakai isi {check.suggestedSize}
-            </button>
-          )}
-        </div>
-      )}
-      <p className={noteTone === 'warn' ? 'text-amber-700' : 'text-slate-500'}>{note}</p>
-    </div>
   );
 }

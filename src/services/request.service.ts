@@ -282,12 +282,14 @@ export class RequestService {
         })
         : null;
 
-      for (const d of decisions) {
-        await tx.itemRequestItem.update({
-          where: { id: d.id },
-          data: { approvedQuantity: d.approved, productId: d.productId, noStock: d.noStock, itemNotes: d.itemNotes },
-        });
-      }
+      await Promise.all(
+        decisions.map((d) =>
+          tx.itemRequestItem.update({
+            where: { id: d.id },
+            data: { approvedQuantity: d.approved, productId: d.productId, noStock: d.noStock, itemNotes: d.itemNotes },
+          })
+        )
+      );
       const approvedRequest = await tx.itemRequest.update({
         where: { id },
         data: {

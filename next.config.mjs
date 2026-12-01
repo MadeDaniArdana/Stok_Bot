@@ -20,6 +20,8 @@ const nextConfig = {
       { key: 'X-Frame-Options', value: 'DENY' },
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+      // Batasi konteks berbahaya (base-uri, form-action, frame-ancestors, object-src) tanpa mengganggu skrip/hydration Next.js.
+      { key: 'Content-Security-Policy', value: "base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'" },
       // camera=(self) dipertahankan karena halaman /proof/[token] & /proof/uji-kamera memakai kamera perangkat.
       { key: 'Permissions-Policy', value: 'camera=(self), microphone=(), geolocation=()' },
       { key: 'X-DNS-Prefetch-Control', value: 'on' },
@@ -39,10 +41,10 @@ const nextConfig = {
           { key: 'Cache-Control', value: 'private, no-store' },
         ],
       })),
-      {
-        source: '/logo-yayasan.png',
+      ...['/logo-yayasan.png', '/logo-uti.png', '/kop-pengajuan-atk.png'].map((source) => ({
+        source,
         headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }],
-      },
+      })),
     ];
   },
   async redirects() {

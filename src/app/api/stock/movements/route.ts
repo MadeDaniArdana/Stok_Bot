@@ -2,9 +2,22 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/error-log';
 import { isUserFacingError } from '@/lib/api-errors';
 import { requireAdmin } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { prisma } from '@/lib/prisma';
 import { personName } from '@/lib/deleted-account';
 import { InventoryService } from '@/services/inventory.service';
+
+const MAX_EXPORT_ROWS = 25_000;
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseFilterDate(value: string, endOfDay: boolean): Date | null {
+  const date = DATE_ONLY_PATTERN.test(value)
+    ? new Date(`${value}T${endOfDay ? '23:59:59.999' : '00:00:00.000'}+07:00`)
+    : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  if (!DATE_ONLY_PATTERN.test(value) && endOfDay) date.setHours(23, 59, 59, 999);
+  return date;
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -32,18 +45,17 @@ export async function GET(req: NextRequest) {
     if (startDate || endDate) {
       where.createdAt = {};
       if (startDate) {
-        const start = new Date(startDate);
-        if (Number.isNaN(start.getTime())) {
+        const start = parseFilterDate(startDate, false);
+        if (!start) {
           return NextResponse.json({ error: 'Format tanggal awal tidak valid.' }, { status: 400 });
         }
         where.createdAt.gte = start;
       }
       if (endDate) {
-        const end = new Date(endDate);
-        if (Number.isNaN(end.getTime())) {
+        const end = parseFilterDate(endDate, true);
+        if (!end) {
           return NextResponse.json({ error: 'Format tanggal akhir tidak valid.' }, { status: 400 });
         }
-        end.setHours(23, 59, 59, 999);
         where.createdAt.lte = end;
       }
     }
@@ -54,7 +66,8 @@ export async function GET(req: NextRequest) {
       prisma.stockMovement.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        ...(exportingExcel ? {} : { skip: (page - 1) * limit, take: limit }),
+        skip: exportingExcel ? undefined : (page - 1) * limit,
+        take: exportingExcel ? MAX_EXPORT_ROWS : limit,
         include: {
           product: {
             select: { id: true, name: true, sku: true, unit: true, packUnit: true, packSize: true },
@@ -109,11 +122,17 @@ export async function POST(req: NextRequest) {
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
 
-    const { originalMovementId, reason } = await req.json();
+    const { body, status } = await readBoundedJson(req, 16 * 1024);
+    if (!body) {
+      return NextResponse.json(
+        { error: status === 413 ? 'Ukuran data terlalu besar.' : 'Data koreksi tidak valid.' },
+        { status }
+      );
+    }
     const result = await InventoryService.reverseMovement({
-      originalMovementId,
+      originalMovementId: typeof body.originalMovementId === 'string' ? body.originalMovementId : '',
       actorUserId: auth.user.id,
-      reason,
+      reason: typeof body.reason === 'string' ? body.reason.slice(0, 300) : '',
     });
 
     return NextResponse.json({

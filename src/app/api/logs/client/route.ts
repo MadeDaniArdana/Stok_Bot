@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionUser } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { logError } from '@/lib/error-log';
 
 export const runtime = 'nodejs';
@@ -39,7 +40,8 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ ok: false }, { status: 401 });
   if (!allowed(user.id)) return NextResponse.json({ ok: false }, { status: 429 });
 
-  const body = await req.json().catch(() => null);
+  const { body, status } = await readBoundedJson(req, 48 * 1024);
+  if (!body) return NextResponse.json({ ok: false }, { status });
   const message = typeof body?.message === 'string' ? body.message.slice(0, 1000) : '';
   if (!message) return NextResponse.json({ ok: false }, { status: 400 });
 

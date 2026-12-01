@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/error-log';
 import { isUserFacingError } from '@/lib/api-errors';
 import { requireAdmin } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { getCurrentReportMonth } from '@/lib/report-period';
 import { parseStockGroup } from '@/lib/stock-groups';
 import { DistributionService } from '@/services/distribution.service';
@@ -45,25 +46,26 @@ export async function POST(req: NextRequest) {
   const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
-  let body: any;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: 'Data form tidak valid.' }, { status: 400 });
+  const { body, status } = await readBoundedJson(req, 128 * 1024);
+  if (!body) {
+    return NextResponse.json(
+      { error: status === 413 ? 'Ukuran data form terlalu besar.' : 'Data form tidak valid.' },
+      { status }
+    );
   }
 
   try {
     const { distribution, proofToken } = await DistributionService.create({
-      stockGroup: body.stockGroup,
-      recipientUnit: body.recipientUnit,
-      orderNumber: body.orderNumber,
-      date: body.date,
-      storageLocation: body.storageLocation,
-      receiverName: body.receiverName,
-      officerPhone: body.officerPhone,
-      handoverName: body.handoverName,
-      notes: body.notes,
-      items: body.items,
+      stockGroup: typeof body.stockGroup === 'string' ? body.stockGroup : '',
+      recipientUnit: typeof body.recipientUnit === 'string' ? body.recipientUnit : '',
+      orderNumber: typeof body.orderNumber === 'string' ? body.orderNumber : undefined,
+      date: typeof body.date === 'string' ? body.date : undefined,
+      storageLocation: typeof body.storageLocation === 'string' ? body.storageLocation : undefined,
+      receiverName: typeof body.receiverName === 'string' ? body.receiverName : undefined,
+      officerPhone: typeof body.officerPhone === 'string' ? body.officerPhone : undefined,
+      handoverName: typeof body.handoverName === 'string' ? body.handoverName : '',
+      notes: typeof body.notes === 'string' ? body.notes : undefined,
+      items: Array.isArray(body.items) ? (body.items as any) : [],
       actorUserId: auth.user.id,
     });
     return NextResponse.json({ success: true, distribution, proofToken }, { status: 201 });

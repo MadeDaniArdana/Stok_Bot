@@ -1,12 +1,12 @@
 'use client';
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, ClipboardList, LoaderCircle, PackageOpen, Plus, Printer, Save, Send, Trash2, X } from 'lucide-react';
+import { LoaderCircle, PackageOpen, Plus, Save, Send, Trash2, X } from 'lucide-react';
 import { ModalOverlay } from '@/components/ui/ModalOverlay';
-import { ProductPicker } from '@/components/products/ProductPicker';
 import { SearchCombobox, type ComboOption } from '@/components/ui/SearchCombobox';
-import { ProofLinkBox } from './ProofLinkBox';
+import { DistributionRow, type DistributionFormRow as Row } from './DistributionRow';
+import { DistributionSuccessCard, type SavedDistribution } from './DistributionSuccessCard';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/components/layout/AuthContext';
 import { cn } from '@/lib/cn';
@@ -20,29 +20,8 @@ import {
   type DistributionTemplateOption as Template,
 } from '@/lib/distribution-bootstrap';
 import { invalidateSwrPrefix } from '@/lib/client-swr';
-import { formatItemQuantity, formatStock, toBaseQuantity } from '@/lib/product-units';
+import { toBaseQuantity } from '@/lib/product-units';
 import type { StockGroupConfig } from '@/lib/stock-groups';
-
-interface Row {
-  key: number;
-  productId: string;
-  quantity: string;
-  /** Satuan input; kosong = satuan dasar. Hanya relevan untuk barang berkemasan. */
-  unit?: string;
-  /** Lokasi pemasangan (khusus listrik); kosong = sama dengan isian Ruang di atas. */
-  location?: string;
-}
-
-interface SavedDistribution {
-  id: string;
-  number: string;
-  recipientUnit: string;
-  handoverName: string;
-  officerPhone?: string | null;
-  items: { id: string; quantity: number; unit: string; product: { name: string; unit?: string; packUnit?: string | null; packSize?: number | null } }[];
-  /** Token link foto bukti (khusus Peralatan Listrik). */
-  proofToken?: string | null;
-}
 
 /** Tanggal hari ini menurut WIB, format YYYY-MM-DD untuk input type=date. */
 function todayInJakarta() {
@@ -53,156 +32,6 @@ const OFFICER_OTHER = '__OTHER__';
 
 const inputClass =
   'w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-800 focus:border-maroon-700 focus:outline-none focus:ring-2 focus:ring-maroon-500/20 disabled:bg-slate-50';
-
-interface DistributionRowProps {
-  row: Row;
-  index: number;
-  product: ProductOption | undefined;
-  options: ProductOption[];
-  invalidQuantity: boolean;
-  overStock: boolean;
-  inputUnit: string;
-  highlight: boolean;
-  qtyPlaceholder: string;
-  isSingleRow: boolean;
-  isListrik: boolean;
-  productsLoading: boolean;
-  recipientUnit: string;
-  onUpdateRow: (key: number, patch: Partial<Row>) => void;
-  onRemoveRow: (key: number) => void;
-}
-
-/** Baris item dimemoisasi agar mengetik jumlah di satu baris tidak merender ulang 35+ baris checklist lain. */
-const DistributionRow = memo(function DistributionRow({
-  row,
-  index,
-  product,
-  options,
-  invalidQuantity,
-  overStock,
-  inputUnit,
-  highlight,
-  qtyPlaceholder,
-  isSingleRow,
-  isListrik,
-  productsLoading,
-  recipientUnit,
-  onUpdateRow,
-  onRemoveRow,
-}: DistributionRowProps) {
-  const handleProductChange = useCallback(
-    (productId: string) => onUpdateRow(row.key, { productId, unit: '' }),
-    [onUpdateRow, row.key]
-  );
-
-  return (
-    <div
-      className={cn(
-        'grid grid-cols-[auto_1fr_auto] items-start gap-3 px-5 py-3 sm:grid-cols-[2rem_1fr_9rem_2.5rem]',
-        highlight && 'bg-maroon-50/40'
-      )}
-    >
-      <span className="pt-2.5 text-xs font-bold text-slate-400">{index + 1}</span>
-      <div className="min-w-0">
-        <ProductPicker
-          id={`dist-product-${row.key}`}
-          products={options}
-          value={row.productId}
-          onChange={handleProductChange}
-          loading={productsLoading}
-          showHint={false}
-          required={isSingleRow}
-          placeholder={isListrik ? 'Cari alat, contoh: lampu LED' : 'Cari barang, contoh: kertas A4'}
-        />
-        {isListrik && (
-          <input
-            aria-label={`Lokasi pemasangan baris ${index + 1}`}
-            value={row.location ?? ''}
-            onChange={(e) => onUpdateRow(row.key, { location: e.target.value })}
-            placeholder={recipientUnit ? `Lokasi pemasangan (kosong = ${recipientUnit})` : 'Lokasi pemasangan (opsional)'}
-            maxLength={150}
-            className={cn(inputClass, 'mt-1.5')}
-          />
-        )}
-        {product && (
-          <p className={cn('mt-1 text-[11px]', product.currentStock === 0 ? 'text-rose-600' : 'text-slate-500')}>
-            Stok tersedia: {formatStock(product, product.currentStock)}
-          </p>
-        )}
-      </div>
-      <div className="col-span-2 col-start-2 flex items-start gap-2 sm:col-span-1 sm:col-start-auto">
-        <div className="flex-1">
-          <label htmlFor={`dist-qty-${row.key}`} className="sr-only">Jumlah baris {index + 1}</label>
-          <div className="relative">
-            <input
-              id={`dist-qty-${row.key}`}
-              type="number"
-              inputMode={product?.packUnit ? 'decimal' : 'numeric'}
-              min={0}
-              step={product?.packUnit ? 'any' : 1}
-              max={product?.packUnit || !product?.currentStock ? undefined : product.currentStock}
-              value={row.quantity}
-              onChange={(e) => onUpdateRow(row.key, { quantity: e.target.value })}
-              placeholder={qtyPlaceholder}
-              aria-invalid={overStock || invalidQuantity}
-              className={cn(inputClass, 'pr-14', overStock && 'border-rose-400 focus:border-rose-500 focus:ring-rose-500/20')}
-            />
-            {!product?.packUnit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">{product?.unit || ''}</span>}
-          </div>
-          {product?.packUnit && (
-            <div className="mt-1 space-y-1">
-              <select
-                aria-label={`Satuan baris ${index + 1}`}
-                value={inputUnit}
-                onChange={(e) => onUpdateRow(row.key, { unit: e.target.value })}
-                className={cn(inputClass, 'py-1.5')}
-              >
-                <option value={product.packUnit}>{product.packUnit}</option>
-                <option value={product.unit}>{product.unit}</option>
-              </select>
-              {product.packUnit === 'kg' && (
-                <div className="flex flex-wrap gap-1">
-                  {[['¼', '0.25'], ['½', '0.5'], ['¾', '0.75'], ['1', '1']].map(([label, value]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => onUpdateRow(row.key, { unit: 'kg', quantity: value })}
-                      className="rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-maroon-50 hover:text-maroon-800"
-                    >
-                      {label} kg
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-          {product?.packUnit && product.packSize && inputUnit === product.packUnit && row.quantity !== '' && (() => {
-            const base = toBaseQuantity(product, Number(row.quantity), inputUnit);
-            return base ? <p className="mt-1 text-[11px] font-medium text-slate-600">= {base.toLocaleString('id-ID')} {product.unit}</p> : null;
-          })()}
-          {invalidQuantity && <p className="mt-1 text-[11px] text-rose-600">Jumlah tidak valid (hasil harus bilangan bulat {product?.unit}).</p>}
-          {overStock && <p className="mt-1 text-[11px] text-rose-600">Melebihi stok.</p>}
-        </div>
-        <button
-          type="button"
-          onClick={() => onRemoveRow(row.key)}
-          aria-label={`Hapus baris ${index + 1}`}
-          className="action-button action-icon action-danger mt-0.5 sm:hidden"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
-      </div>
-      <button
-        type="button"
-        onClick={() => onRemoveRow(row.key)}
-        aria-label={`Hapus baris ${index + 1}`}
-        className="action-button action-icon action-danger mt-0.5 hidden sm:inline-flex"
-      >
-        <Trash2 className="h-4 w-4" />
-      </button>
-    </div>
-  );
-});
 
 export function DistributionForm({ group }: { group: StockGroupConfig }) {
   const { showToast } = useToast();
@@ -255,7 +84,10 @@ export function DistributionForm({ group }: { group: StockGroupConfig }) {
   // ATK: nama admin yang login. Logistik: nama terakhir yang dipakai (penanda tangannya bisa orang lain).
   const defaultHandover =
     group.handoverDefault === 'last' ? handoverNames[0] || currentUser?.name || '' : currentUser?.name || '';
-  const receiverSuggestions = Array.from(new Set([...(group.receiverOptions ?? []), ...receiverNames]));
+  const receiverSuggestions = useMemo(
+    () => Array.from(new Set([...(group.receiverOptions ?? []), ...receiverNames])),
+    [group.receiverOptions, receiverNames]
+  );
   // "Kepada": nama tujuan sesuai paket distribusi (hint = nama paket) + tujuan yang pernah dipakai.
   const recipientOptions = useMemo<ComboOption[]>(
     () => [
@@ -324,6 +156,7 @@ export function DistributionForm({ group }: { group: StockGroupConfig }) {
         if (group.id === 'LOGISTIK') prefetchDistributionBootstrap('ATK', 60_000);
         else if (group.id === 'ATK') prefetchDistributionBootstrap('LOGISTIK', 60_000);
         else if (group.id === 'SOUVENIR') prefetchDistributionBootstrap('LOGISTIK', 60_000);
+        else if (group.id === 'PAKAN_HEWAN') prefetchDistributionBootstrap('LOGISTIK', 60_000);
       })
       .catch(() => {
         if (!active) return;
@@ -592,49 +425,7 @@ export function DistributionForm({ group }: { group: StockGroupConfig }) {
   };
 
   if (saved) {
-    return (
-      <div className="rounded-2xl border border-emerald-200 bg-white p-6 text-center shadow-soft sm:p-10">
-        <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-600" aria-hidden="true" />
-        <h2 className="mt-3 text-lg font-bold text-slate-900">Distribusi {saved.number} tersimpan</h2>
-        <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">
-          {saved.items.length} barang untuk <strong>{saved.recipientUnit}</strong> sudah tercatat sebagai barang keluar dan stok telah diperbarui.
-        </p>
-        {saved.proofToken && (
-          <div className="mx-auto mt-5 max-w-lg">
-            <ProofLinkBox
-              token={saved.proofToken}
-              officerName={saved.handoverName}
-              phone={saved.officerPhone}
-              location={saved.recipientUnit}
-              itemsLabel={saved.items.map((item) => `${item.product.name} (${formatItemQuantity(item.quantity, item.unit, item.product)})`).join(', ')}
-            />
-          </div>
-        )}
-        <div className="mt-6 flex flex-col justify-center gap-2 sm:flex-row">
-          <a
-            href={`/print/distribution/${saved.id}`}
-            target="_blank"
-            rel="noopener"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-maroon-800 px-4 py-2.5 text-xs font-semibold text-white hover:bg-maroon-900"
-          >
-            <Printer className="h-4 w-4" /> Cetak Form
-          </a>
-          <button
-            type="button"
-            onClick={resetForm}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <Plus className="h-4 w-4" /> Buat Form Baru
-          </button>
-          <Link
-            href={`/distribution-reports/${group.slug}`}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <ClipboardList className="h-4 w-4" /> Lihat Riwayat
-          </Link>
-        </div>
-      </div>
-    );
+    return <DistributionSuccessCard saved={saved} groupSlug={group.slug} onCreateAnother={resetForm} />;
   }
 
   return (

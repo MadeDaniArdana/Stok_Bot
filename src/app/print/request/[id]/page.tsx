@@ -8,7 +8,11 @@ import { RequestService } from '@/services/request.service';
 import { itemName, itemQty } from '@/components/requests/shared';
 
 const FONT = { fontFamily: 'Arial, Helvetica, sans-serif' };
-const getRequest = cache((id: string) => RequestService.getForPrint(id));
+const getRequest = cache(async (id: string, userId: string, role: string) => {
+  const request = await RequestService.getForPrint(id);
+  if (!request || (role !== 'ADMIN' && request.requesterId !== userId)) return null;
+  return request;
+});
 
 const safe = (value: string) => value.replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim();
 const dayMonthYear = (date: Date) =>
@@ -18,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   const user = await getSessionUser(false);
   if (!user) return { title: 'Login - StockFlow' };
   const { id } = await params;
-  const request = await getRequest(id);
+  const request = await getRequest(id, user.id, user.role);
   if (!request) return { title: 'Dokumen Tidak Ditemukan - StockFlow' };
   return { title: `Pengajuan Pengadaan ATK - ${safe(request.divisionName)} (${request.number})` };
 }
@@ -31,9 +35,8 @@ export default async function PrintRequestPage({ params }: { params: Promise<{ i
   const user = await getSessionUser(false);
   if (!user) redirect('/login');
   const { id } = await params;
-  const request = await getRequest(id);
-  // Akun divisi hanya boleh membuka formulir miliknya sendiri.
-  if (!request || (user.role !== 'ADMIN' && request.requesterId !== user.id)) notFound();
+  const request = await getRequest(id, user.id, user.role);
+  if (!request) notFound();
 
   const documentTitle = `Pengajuan Pengadaan ATK - ${safe(request.divisionName)} (${request.number})`;
   const cell = 'border border-black px-2 py-2.5';

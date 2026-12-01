@@ -1,8 +1,8 @@
 /**
- * Empat jenis stok StockFlow. Setiap kategori memiliki satu jenis stok, dan barang
+ * Lima jenis stok StockFlow. Setiap kategori memiliki satu jenis stok, dan barang
  * mengikuti jenis kategorinya. Label form mengikuti formulir kertas yang dipakai bagian umum.
  */
-export type StockGroup = 'LISTRIK' | 'LOGISTIK' | 'ATK' | 'SOUVENIR';
+export type StockGroup = 'LISTRIK' | 'LOGISTIK' | 'ATK' | 'SOUVENIR' | 'PAKAN_HEWAN';
 
 export interface StockGroupConfig {
   id: StockGroup;
@@ -34,6 +34,8 @@ export interface StockGroupConfig {
   handoverOptions?: string[];
   /** Daftar pilihan nama penerima tetap untuk jenis ini (nama lain tetap bisa diketik). */
   receiverOptions?: string[];
+  /** true = form cetak tidak menampilkan baris "No. Nota Pesanan" (Logistik, Souvenir, Pakan Hewan). */
+  hideOrderNumber?: boolean;
 }
 
 export const STOCK_GROUPS: StockGroupConfig[] = [
@@ -66,6 +68,7 @@ export const STOCK_GROUPS: StockGroupConfig[] = [
     numberPrefix: 'LOG',
     badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     handoverDefault: 'last',
+    hideOrderNumber: true,
     receiverOptions: [
       'Aswindra', 'Erna', 'Erni', 'Hendrik', 'Maida', 'Mala Dewi', 'Mastoni',
       'Murlina', 'Neneng', 'Riki', 'Rumlah', 'Uli', 'Vicky', 'Wilyati',
@@ -103,22 +106,41 @@ export const STOCK_GROUPS: StockGroupConfig[] = [
     numberPrefix: 'SUV',
     badgeClass: 'bg-violet-50 text-violet-800 border-violet-200',
     handoverDefault: 'last',
+    hideOrderNumber: true,
+  },
+  {
+    id: 'PAKAN_HEWAN',
+    slug: 'pakan-hewan',
+    label: 'Pakan Hewan',
+    shortLabel: 'Pakan Hewan',
+    description: 'Pakan dan perlengkapan perawatan hewan milik kampus.',
+    formTitle: 'Form Distribusi Barang Pakan Hewan',
+    documentCode: 'F-RUT-0204',
+    documentRevision: '3',
+    recipientLabel: 'Kepada',
+    recipientPlaceholder: 'Contoh: Petugas Kebun, Penjaga Kandang',
+    handoverLabel: 'Yang Menyerahkan',
+    numberPrefix: 'PKN',
+    badgeClass: 'bg-orange-50 text-orange-800 border-orange-200',
+    handoverDefault: 'last',
+    hideOrderNumber: true,
   },
 ];
 
 export const DEFAULT_STOCK_GROUP: StockGroup = 'ATK';
 
 export function isStockGroup(value: unknown): value is StockGroup {
-  return value === 'LISTRIK' || value === 'LOGISTIK' || value === 'ATK' || value === 'SOUVENIR';
+  return STOCK_GROUPS.some((group) => group.id === value);
 }
 
 export function getStockGroup(id: string | null | undefined): StockGroupConfig {
   return STOCK_GROUPS.find((group) => group.id === id) ?? STOCK_GROUPS.find((group) => group.id === DEFAULT_STOCK_GROUP)!;
 }
 
-/** Terima slug (listrik) atau id (LISTRIK); null bila tidak dikenal. */
+/** Terima slug (pakan-hewan) atau id (PAKAN_HEWAN); null bila tidak dikenal. */
 export function parseStockGroup(value: string | null | undefined): StockGroup | null {
   if (!value) return null;
-  const normalized = value.trim().toUpperCase();
-  return isStockGroup(normalized) ? normalized : null;
+  const normalized = value.trim().toLowerCase();
+  const group = STOCK_GROUPS.find((item) => item.slug === normalized || item.id.toLowerCase() === normalized);
+  return group ? group.id : null;
 }

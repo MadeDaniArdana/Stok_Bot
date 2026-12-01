@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getEnvAdminIds } from '@/lib/telegram-admins';
 import { requireAdmin, SAFE_USER_SELECT } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { hashPassword } from '@/lib/password';
 import { apiError } from '@/lib/error-log';
 import { isUserFacingError } from '@/lib/api-errors';
@@ -14,8 +15,18 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const currentUser = auth.user;
     const { id } = await params;
 
-    const { name, role, password, isActive, telegramUserId, telegramUsername, unlinkTelegram, divisionName, requestTemplateId } = await req.json();
+    const { body, status } = await readBoundedJson(req, 16 * 1024);
+    if (!body) {
+      return NextResponse.json(
+        { error: status === 413 ? 'Ukuran data terlalu besar.' : 'Data pengguna tidak valid.' },
+        { status }
+      );
+    }
+    const { name, role, password, isActive, telegramUserId, telegramUsername, unlinkTelegram, divisionName, requestTemplateId } = body;
 
+    if (name !== undefined && (typeof name !== 'string' || name.trim().length > 120)) {
+      return NextResponse.json({ error: 'Nama pengguna maksimal 120 karakter.' }, { status: 400 });
+    }
     if (password !== undefined && (typeof password !== 'string' || password.length < 8 || password.length > 1024)) {
       return NextResponse.json({ error: 'Kata sandi harus berisi 8 sampai 1024 karakter.' }, { status: 400 });
     }
@@ -66,51 +77,58 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       }
     }
 
-    await prisma.user.update({
-      where: { id },
-      data: {
-        name: typeof name === 'string' && name.trim() ? name.trim() : undefined,
-        role: role ?? undefined,
-        divisionName: isDivision ? division || undefined : null,
-        requestTemplateId: isDivision ? requestTemplateId : null,
-        passwordHash: password ? await hashPassword(password) : undefined,
-        sessionVersion: password || (role !== undefined && role !== target.role) || isActive === false
-          ? { increment: 1 }
-          : undefined,
-        isActive: isActive !== undefined ? Boolean(isActive) : undefined,
-      },
-      select: { id: true },
-    });
+    const invalidateSessions = Boolean(password || (role !== undefined && role !== target.role) || isActive === false);
+    const passwordHash = typeof password === 'string' && password ? await hashPassword(password) : undefined;
+    const cleanTelegramUsername = typeof telegramUsername === 'string' && telegramUsername.trim() ? telegramUsername.trim() : null;
+    const safeRequestTemplateId = typeof requestTemplateId === 'string' || requestTemplateId === null ? requestTemplateId : undefined;
 
-    if (unlinkTelegram) {
-      await prisma.telegramUser.deleteMany({
-        where: { userId: id },
-      });
-    } else if (telegramUserId) {
-      await prisma.telegramUser.upsert({
-        where: { userId: id },
-        update: {
-          telegramUserId: String(telegramUserId).trim(),
-          telegramChatId: String(telegramUserId).trim(),
-          username: telegramUsername ? telegramUsername.trim() : null,
-          isActive: true,
+    const finalUser = await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: {
+          name: typeof name === 'string' && name.trim() ? name.trim() : undefined,
+          role: typeof role === 'string' ? role : undefined,
+          divisionName: isDivision ? division || undefined : null,
+          requestTemplateId: isDivision ? safeRequestTemplateId : null,
+          passwordHash,
+          sessionVersion: invalidateSessions ? { increment: 1 } : undefined,
+          isActive: isActive !== undefined ? Boolean(isActive) : undefined,
         },
-        create: {
-          userId: id,
-          telegramUserId: String(telegramUserId).trim(),
-          telegramChatId: String(telegramUserId).trim(),
-          username: telegramUsername ? telegramUsername.trim() : null,
-          isActive: true,
-        },
+        select: { id: true },
       });
-    }
 
-    const finalUser = await prisma.user.findUnique({
-      where: { id },
-      select: {
-        ...SAFE_USER_SELECT,
-        telegram: true,
-      },
+      if (invalidateSessions) {
+        await tx.webSession.deleteMany({ where: { userId: id } });
+      }
+
+      if (unlinkTelegram) {
+        await tx.telegramUser.deleteMany({ where: { userId: id } });
+      } else if (telegramUserId) {
+        await tx.telegramUser.upsert({
+          where: { userId: id },
+          update: {
+            telegramUserId: String(telegramUserId).trim(),
+            telegramChatId: String(telegramUserId).trim(),
+            username: cleanTelegramUsername,
+            isActive: true,
+          },
+          create: {
+            userId: id,
+            telegramUserId: String(telegramUserId).trim(),
+            telegramChatId: String(telegramUserId).trim(),
+            username: cleanTelegramUsername,
+            isActive: true,
+          },
+        });
+      }
+
+      return tx.user.findUnique({
+        where: { id },
+        select: {
+          ...SAFE_USER_SELECT,
+          telegram: true,
+        },
+      });
     });
 
     return NextResponse.json({ success: true, user: finalUser });

@@ -547,6 +547,7 @@ test('login menerapkan batas bersama sebelum memeriksa kata sandi', async () => 
     user: { findUnique: async () => null },
   };
   const loadRoute = () => loadTypeScript('src/app/api/auth/login/route.ts', {
+    '@/lib/bounded-json': loadTypeScript('src/lib/bounded-json.ts'),
     '@/lib/prisma': { prisma },
     '@/lib/password': { verifyPassword: async () => { checks++; return false; } },
     '@/lib/session': {},
@@ -635,4 +636,62 @@ test('proxy menolak mutasi lintas situs dan hanya membuka path publik yang tepat
   assert.equal((await proxy(request('/api/auth/login', { origin: 'https://stok.example.invalid' }))).status, 200);
   assert.equal((await proxy(request('/api/auth/login-other'))).status, 401);
   assert.equal((await proxy(request('/api/logs/client'))).status, 401);
+});
+
+test('batas body JSON memeriksa ukuran aktual walaupun header panjang tidak ada', async () => {
+  const { readBoundedJson } = loadTypeScript('src/lib/bounded-json.ts');
+  const request = (text) => new Request('https://stockflow.test/api/auth/login', { method: 'POST', body: text });
+  assert.deepEqual(await readBoundedJson(request('{"ok":true}'), 11), { status: 200, body: { ok: true } });
+  assert.equal((await readBoundedJson(request('{"ok":true}'), 10)).status, 413);
+  assert.equal((await readBoundedJson(request('[]'), 10)).status, 400);
+});
+
+test('respons lama tidak mengisi ulang cache SWR setelah logout atau refresh yang lebih baru', async (t) => {
+  const originalFetch = global.fetch;
+  const pending = [];
+  global.fetch = () => new Promise((resolve) => pending.push(resolve));
+  t.after(() => { global.fetch = originalFetch; });
+
+  const { fetchSwrJson, clearSwrCache, getSwrCache, invalidateSwrPrefix } = loadTypeScript('src/lib/client-swr.ts');
+  const url = '/api/products?jenis=ATK';
+  const old = fetchSwrJson(url);
+  assert.equal(fetchSwrJson(url), old);
+  const fresh = fetchSwrJson(url, { force: true });
+  pending[1](Response.json({ id: 'new' }));
+  await fresh;
+  pending[0](Response.json({ id: 'old' }));
+  await old;
+  assert.deepEqual(getSwrCache(url), { id: 'new' });
+
+  const invalidated = fetchSwrJson(url, { signal: new AbortController().signal });
+  invalidateSwrPrefix('/api/products');
+  pending[2](Response.json({ id: 'invalidated' }));
+  await invalidated;
+  assert.equal(getSwrCache(url), undefined);
+
+  const signedOut = fetchSwrJson(url);
+  clearSwrCache();
+  pending[3](Response.json({ id: 'signed-out' }));
+  await signedOut;
+  assert.equal(getSwrCache(url), undefined);
+});
+
+test('konfigurasi 5 jenis stok (termasuk Souvenir & Pakan Hewan) mengenali slug, id, dan aturan No. Nota Pesanan', () => {
+  const { STOCK_GROUPS, isStockGroup, parseStockGroup, getStockGroup } = loadTypeScript('src/lib/stock-groups.ts');
+  assert.deepEqual(
+    STOCK_GROUPS.map((g) => g.id),
+    ['LISTRIK', 'LOGISTIK', 'ATK', 'SOUVENIR', 'PAKAN_HEWAN']
+  );
+  assert.equal(isStockGroup('PAKAN_HEWAN'), true);
+  assert.equal(isStockGroup('SOUVENIR'), true);
+  assert.equal(isStockGroup('INVALID'), false);
+  assert.equal(parseStockGroup('pakan-hewan'), 'PAKAN_HEWAN');
+  assert.equal(parseStockGroup('PAKAN_HEWAN'), 'PAKAN_HEWAN');
+  assert.equal(parseStockGroup('souvenir'), 'SOUVENIR');
+  assert.equal(parseStockGroup('tidak-ada'), null);
+  assert.equal(Boolean(getStockGroup('ATK').hideOrderNumber), false);
+  assert.equal(Boolean(getStockGroup('LISTRIK').hideOrderNumber), false);
+  assert.equal(getStockGroup('LOGISTIK').hideOrderNumber, true);
+  assert.equal(getStockGroup('SOUVENIR').hideOrderNumber, true);
+  assert.equal(getStockGroup('PAKAN_HEWAN').hideOrderNumber, true);
 });
