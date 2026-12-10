@@ -65,7 +65,7 @@ export default async function PrintInventorySummaryPage({
           Jenis Stok: <strong>{groupLabel}</strong> · Periode: <strong>{periodLabel}</strong> · Dicetak: {today}
         </p>
 
-        <table className="mt-4 w-full border-collapse border border-black text-[11px]">
+        <table className="print-grid mt-4 w-full border-collapse border border-black text-[11px]">
           <tbody>
             <tr>
               <td className={cell}>Total Jenis Barang Aktif: <strong>{summary.kpi.totalActiveSku} SKU</strong></td>
@@ -81,7 +81,7 @@ export default async function PrintInventorySummaryPage({
         </table>
 
         <h2 className="mt-5 text-[13px] font-bold">A. Daftar Usulan Pengadaan Barang (Stok Habis & Menipis)</h2>
-        <table className="mt-1 w-full border-collapse border border-black text-[11px]">
+        <table className="print-grid mt-1 w-full border-collapse border border-black text-[11px]">
           <thead>
             <tr className="bg-slate-200">
               <th className={`${cell} w-8`}>No</th>
@@ -123,7 +123,7 @@ export default async function PrintInventorySummaryPage({
         )}
 
         <h2 className="mt-5 text-[13px] font-bold">B. Barang Paling Banyak Digunakan ({periodLabel})</h2>
-        <table className="mt-1 w-full border-collapse border border-black text-[11px]">
+        <table className="print-grid mt-1 w-full border-collapse border border-black text-[11px]">
           <thead>
             <tr className="bg-slate-200">
               <th className={`${cell} w-8`}>No</th>
@@ -161,7 +161,7 @@ export default async function PrintInventorySummaryPage({
         {summary.topUnits.length > 0 && (
           <>
             <h2 className="mt-5 text-[13px] font-bold">C. Rekap Unit / Gedung Penerima Paling Aktif ({periodLabel})</h2>
-            <table className="mt-1 w-full border-collapse border border-black text-[11px]">
+            <table className="print-grid mt-1 w-full border-collapse border border-black text-[11px]">
               <thead>
                 <tr className="bg-slate-200">
                   <th className={`${cell} w-8`}>No</th>

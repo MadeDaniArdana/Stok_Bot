@@ -56,12 +56,12 @@ export default async function PrintDistributionPage({ params }: { params: Promis
 
   return (
     <>
-      <style>{`@page { size: ${isListrik ? 'A4 landscape' : 'A5 portrait'}; margin: 10mm; }`}</style>
+      <style>{`@page { size: ${isListrik ? 'A4 landscape' : 'A4 portrait'}; margin: ${isListrik ? '10mm' : '12mm'}; }`}</style>
       <PrintToolbar backHref={`/distribution-reports/${group.slug}`} backLabel="Kembali ke Riwayat" documentTitle={documentTitle} />
 
       <article
         style={FONT}
-        className={`relative mx-auto bg-white p-8 shadow-lg print:max-w-none print:p-0 print:shadow-none ${isListrik ? 'max-w-[277mm]' : 'max-w-[148mm]'}`}
+        className={`relative mx-auto bg-white p-10 shadow-lg print:max-w-none print:p-0 print:shadow-none ${isListrik ? 'max-w-[277mm]' : 'max-w-[210mm]'}`}
       >
         {cancelled && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -102,7 +102,7 @@ export default async function PrintDistributionPage({ params }: { params: Promis
         <p className="text-center font-mono text-[10px] text-slate-500">{distribution.number}</p>
 
         {isListrik ? (
-          <table className="mt-4 w-full border-collapse border border-black text-[12px]">
+          <table className="print-grid mt-4 w-full border-collapse border border-black text-[12px]">
             <thead>
               <tr className="bg-slate-200 print:bg-slate-200">
                 <th className="border border-black px-2 py-1">Tanggal</th>
@@ -114,7 +114,7 @@ export default async function PrintDistributionPage({ params }: { params: Promis
             </thead>
             <tbody>
               {distribution.items.map((item) => (
-                <tr key={item.id}>
+                <tr key={item.id} className="break-inside-avoid">
                   <td className="border border-black px-2 py-1 text-center">{shortDate(distribution.distributedAt)}</td>
                   <td className="border border-black px-2 py-1">{item.product.name}</td>
                   <td className="border border-black px-2 py-1">{item.location || distribution.recipientUnit}</td>
@@ -139,19 +139,19 @@ export default async function PrintDistributionPage({ params }: { params: Promis
               </tbody>
             </table>
 
-            <table className="mt-3 w-full border-collapse border border-black text-[12px]">
+            <table className="print-grid mt-3 w-full border-collapse border border-black text-[12px]">
               <thead>
                 <tr className="bg-slate-200 print:bg-slate-200">
-                  <th className="w-8 border border-black px-1 py-1">No</th>
+                  <th className="w-10 border border-black px-1 py-1">No</th>
                   <th className="border border-black px-2 py-1">Nama Barang</th>
-                  <th className="w-[4.5rem] border border-black px-1 py-1 leading-tight">Jumlah Pengajuan</th>
-                  <th className="w-[4.5rem] border border-black px-1 py-1 leading-tight">Jumlah ACC</th>
-                  <th className="w-28 border border-black px-2 py-1 leading-tight">Tempat Penyimpanan</th>
+                  <th className="w-24 border border-black px-2 py-1 leading-tight">Jumlah Pengajuan</th>
+                  <th className="w-24 border border-black px-2 py-1 leading-tight">Jumlah ACC</th>
+                  <th className="w-36 border border-black px-2 py-1 leading-tight">Tempat Penyimpanan</th>
                 </tr>
               </thead>
               <tbody>
                 {linkedRequest.items.map((item, index) => (
-                  <tr key={item.id}>
+                  <tr key={item.id} className="break-inside-avoid">
                     <td className="border border-black px-1 py-0.5 text-center">{index + 1}</td>
                     <td className="border border-black px-2 py-0.5">{itemName(item)}</td>
                     <td className="border border-black px-2 py-0.5 text-center">{itemQty(item, item.quantity)}</td>
@@ -180,18 +180,18 @@ export default async function PrintDistributionPage({ params }: { params: Promis
               </tbody>
             </table>
 
-            <table className="mt-3 w-full border-collapse border border-black text-[12px]">
+            <table className="print-grid mt-3 w-full border-collapse border border-black text-[12px]">
               <thead>
                 <tr className="bg-slate-200 print:bg-slate-200">
-                  <th className="w-8 border border-black px-1 py-1">No</th>
+                  <th className="w-10 border border-black px-1 py-1">No</th>
                   <th className="border border-black px-2 py-1">Nama Barang</th>
-                  <th className="w-20 border border-black px-2 py-1">Jumlah</th>
-                  <th className="w-32 border border-black px-2 py-1">Tempat Penyimpanan</th>
+                  <th className="w-28 border border-black px-2 py-1">Jumlah</th>
+                  <th className="w-40 border border-black px-2 py-1">Tempat Penyimpanan</th>
                 </tr>
               </thead>
               <tbody>
                 {distribution.items.map((item, index) => (
-                  <tr key={item.id}>
+                  <tr key={item.id} className="break-inside-avoid">
                     <td className="border border-black px-1 py-0.5 text-center">{index + 1}</td>
                     <td className="border border-black px-2 py-0.5">{item.product.name}</td>
                     <td className="border border-black px-2 py-0.5 text-center">{formatItemQuantity(item.quantity, item.unit, item.product)}</td>
@@ -218,7 +218,7 @@ export default async function PrintDistributionPage({ params }: { params: Promis
         {cancelled && <p className="mt-1 text-[11px] text-red-700">Dibatalkan: {distribution.cancelReason}</p>}
 
         {/* Tanda tangan */}
-        <footer className="mt-6 grid grid-cols-2 gap-6 text-[12px]">
+        <footer className="mt-6 grid break-inside-avoid grid-cols-2 gap-6 text-[12px]">
           <div>
             <p>&nbsp;</p>
             <p>Penerima,</p>

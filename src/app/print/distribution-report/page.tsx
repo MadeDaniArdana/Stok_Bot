@@ -72,7 +72,7 @@ export default async function PrintDistributionReportPage({
         <p className="text-center text-[12px]">Periode: {periodLabel}</p>
 
         <h2 className="mt-4 text-[13px] font-bold">Rincian Distribusi</h2>
-        <table className="mt-1 w-full border-collapse border border-black text-[12px]">
+        <table className="print-grid mt-1 w-full border-collapse border border-black text-[12px]">
           <thead>
             {isListrik ? (
               <tr className="bg-slate-200">

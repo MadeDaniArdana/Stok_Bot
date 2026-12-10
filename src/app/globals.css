@@ -87,3 +87,42 @@ table { font-variant-numeric: tabular-nums; }
 .assistant-markdown tr:last-child td { border-bottom: 0; }
 .assistant-markdown hr { margin: 1.5rem 0; border-color: #e5e5e5; }
 .assistant-markdown input[type='checkbox'] { margin-right: 0.5rem; accent-color: #525252; }
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Firefox sering menghilangkan garis vertikal tabel saat print/PDF pada border-collapse: collapse 1px.
+     Pisahkan border dengan spacing 0 dan pasang garis per sisi agar semua garis grid (termasuk rowspan/colspan)
+     tercetak tajam 1px tanpa dobel di Firefox, Chrome, dan Edge. */
+  .print-grid {
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
+    border: 0 !important;
+    border-left: 1px solid #000000 !important;
+  }
+
+  .print-grid th,
+  .print-grid td {
+    border-top: 0 !important;
+    border-left: 0 !important;
+    border-right: 1px solid #000000 !important;
+    border-bottom: 1px solid #000000 !important;
+    background-clip: padding-box;
+  }
+
+  .print-grid > thead > tr:first-child > th,
+  .print-grid > thead > tr:first-child > td,
+  .print-grid > tbody:first-child > tr:first-child > th,
+  .print-grid > tbody:first-child > tr:first-child > td {
+    border-top: 1px solid #000000 !important;
+  }
+}

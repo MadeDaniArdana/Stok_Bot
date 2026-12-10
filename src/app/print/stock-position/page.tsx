@@ -59,7 +59,7 @@ export default async function PrintStockPositionPage({ searchParams }: { searchP
           Jenis Stok: <strong>{groupLabel}</strong> · Periode: <strong>{period.label}</strong> · Dicetak: {today}
         </p>
 
-        <table className="mt-4 w-full border-collapse border border-black text-[10.5px]">
+        <table className="print-grid mt-4 w-full border-collapse border border-black text-[10.5px]">
           <thead>
             <tr className="bg-slate-200">
               <th className={`${cell} w-7`}>No</th>

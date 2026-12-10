@@ -61,7 +61,7 @@ export default async function PrintRequestPage({ params }: { params: Promise<{ i
           </p>
         </div>
 
-        <table className="mt-3 w-full table-fixed border-collapse border border-black font-serif text-[12px]">
+        <table className="print-grid mt-3 w-full table-fixed border-collapse border border-black font-serif text-[12px]">
           <thead className="bg-[#bfbfbf] print:[print-color-adjust:exact]">
             <tr>
               <th rowSpan={2} className="w-[5%] border border-black px-1.5 py-1.5 text-center">No.</th>
