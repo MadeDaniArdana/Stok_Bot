@@ -1,4 +1,4 @@
-﻿const { PrismaClient } = require('@prisma/client');
+const { PrismaClient } = require('@prisma/client');
 const { randomBytes, scryptSync } = require('crypto');
 const prisma = new PrismaClient();
 
@@ -9,7 +9,7 @@ function hashPassword(password) {
 }
 
 // Kata sandi admin TIDAK disimpan di repo; isi ADMIN_PASSWORD di .env sebelum menjalankan seed.
-const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'made_dani_ardana@teknokrat.ac.id').toLowerCase();
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'singgihainur_hakim@teknokrat.ac.id').toLowerCase();
 const ADMIN_NAME = process.env.ADMIN_NAME || 'Made Dani Ardana';
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 

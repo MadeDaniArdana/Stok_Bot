@@ -7,7 +7,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Bell,
-  Send,
   Clock,
   AlertTriangle,
   PackageX,
@@ -150,7 +149,6 @@ export function Header({ variant = 'admin', onToggleMobile, sidebarCollapsed, on
       <div className="flex items-center gap-2 sm:gap-3">
         {!isDivisi && (
           <>
-        {/* Telegram Quick Launch Button */}
         {/* Asisten AI dipindah dari sidebar ke sini agar menu tetap ringkas. */}
         <Link
           href="/assistant"
@@ -160,15 +158,6 @@ export function Header({ variant = 'admin', onToggleMobile, sidebarCollapsed, on
         >
           <Bot className="w-3.5 h-3.5 text-maroon-700" />
           <span className="hidden md:inline">Asisten AI</span>
-        </Link>
-
-        <Link
-          href="/telegram"
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-maroon-50 text-maroon-800 hover:bg-maroon-100 border border-maroon-200 transition-colors shadow-sm"
-          title="Buka Integrasi Telegram"
-        >
-          <Send className="w-3.5 h-3.5 text-maroon-700" />
-          <span className="hidden md:inline">Telegram Bot</span>
         </Link>
 
         {/* Notifications Dropdown */}

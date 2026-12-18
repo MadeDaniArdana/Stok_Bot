@@ -453,7 +453,7 @@ export default function UsersPage() {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">
+                <label className="block font-bold text-slate-800 mb-1">
                   Alamat Email <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -538,7 +538,7 @@ export default function UsersPage() {
                   )}
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
+                  <label className="block font-bold text-slate-800 mb-1">
                     Kata Sandi Login {!editingUser && <span className="text-rose-500">*</span>}
                   </label>
                   <input

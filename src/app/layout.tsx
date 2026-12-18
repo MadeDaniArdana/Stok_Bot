@@ -10,7 +10,7 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: 'StockFlow - Inventory Management System',
-  description: 'Sistem Pengelolaan Persediaan Berbasis Web dengan Integrasi Telegram',
+  description: 'Sistem Manajemen Persediaan & Distribusi Barang Kerumahtanggaan Universitas Teknokrat Indonesia',
 };
 
 // Dijalankan sebelum halaman digambar agar sidebar ringkas tidak sempat tampil penuh lalu menyusut.

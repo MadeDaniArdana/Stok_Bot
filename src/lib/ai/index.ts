@@ -21,7 +21,8 @@ export function getAIProvider(): AIProvider {
       const baseUrl = process.env.OPENAI_BASE_URL;
       const model = process.env.OPENAI_MODEL;
       if (!baseUrl || !model) throw new Error('OPENAI_BASE_URL dan OPENAI_MODEL wajib diisi untuk AI_PROVIDER=openai.');
-      return new OpenAICompatibleProvider(baseUrl, process.env.OPENAI_API_KEY || '', model);
+      const reasoningEffort = process.env.OPENAI_REASONING_EFFORT?.trim() || undefined;
+      return new OpenAICompatibleProvider(baseUrl, process.env.OPENAI_API_KEY || '', model, reasoningEffort);
     }
     case 'gemini': {
       const apiKey = process.env.GEMINI_API_KEY;

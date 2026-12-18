@@ -46,14 +46,14 @@ function LoginForm() {
             <h1 className="text-2xl font-semibold text-slate-900 tracking-tight text-balance">
               Masuk ke <span className="text-maroon-800">StockFlow</span>
             </h1>
-            <p className="text-xs text-slate-500 mt-1">Sistem Manajemen Persediaan & Integrasi Telegram Bot</p>
+            <p className="text-xs text-slate-500 mt-1">Sistem Manajemen Persediaan & Distribusi Barang</p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-4 text-sm">
             <div>
-              <label htmlFor="email" className="block font-semibold text-slate-700 mb-1">Alamat Email</label>
+              <label htmlFor="email" className="block font-bold text-slate-800 mb-1">Alamat Email</label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   id="email"
                   type="email"
@@ -68,9 +68,9 @@ function LoginForm() {
             </div>
 
             <div>
-              <label htmlFor="password" className="block font-semibold text-slate-700 mb-1">Kata Sandi</label>
+              <label htmlFor="password" className="block font-bold text-slate-800 mb-1">Kata Sandi</label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
@@ -85,7 +85,7 @@ function LoginForm() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                  className="absolute right-3 top-3 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -109,7 +109,7 @@ function LoginForm() {
           </form>
         </div>
 
-        <p className="text-center text-[11px] text-slate-400 mt-4">StockFlow v1.0 • Standar Operasional Gudang & Persediaan</p>
+        <p className="text-center text-[11px] text-slate-400 mt-4">Kerumahtanggaan • Universitas Teknokrat Indonesia</p>
       </div>
     </div>
   );

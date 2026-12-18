@@ -1,9 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Download, FileText, History, Loader2, Printer, Search } from 'lucide-react';
+import { Download, FileText, History, Search } from 'lucide-react';
 import { StockQty } from '@/components/ui/StockQty';
-import { getStockGroup, parseStockGroup } from '@/lib/stock-groups';
 import type { summarizeStockByUnit } from '@/lib/stock-position-totals';
 
 type Mode = 'month' | 'year';
@@ -53,26 +52,6 @@ export function StockPositionSection({ periode, jenis, data, loading, loadError 
   const params = new URLSearchParams({ periode });
   if (jenis) params.set('jenis', jenis);
   const queryStr = params.toString();
-  const [exportError, setExportError] = useState<string | null>(null);
-  const [exportingPdf, setExportingPdf] = useState(false);
-
-  const handleExportPdf = async () => {
-    if (!data || exportingPdf) return;
-    setExportingPdf(true);
-    setExportError(null);
-    try {
-      const group = parseStockGroup(jenis);
-      const { downloadStockPositionPdf } = await import('@/lib/stock-position-pdf');
-      await downloadStockPositionPdf(data, {
-        groupLabel: group ? getStockGroup(group).label : 'Semua Jenis',
-        groupSlug: group ? getStockGroup(group).slug : 'semua',
-      });
-    } catch (e: any) {
-      setExportError(e?.message || 'PDF gagal dibuat.');
-    } finally {
-      setExportingPdf(false);
-    }
-  };
 
   const rows = useMemo(() => {
     const keyword = search.trim().toLocaleLowerCase('id-ID');
@@ -101,30 +80,21 @@ export function StockPositionSection({ periode, jenis, data, loading, loadError 
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <a
-            href={`/print/stock-position?${queryStr}`}
-            target="_blank"
-            rel="noopener"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-soft hover:bg-slate-50"
-          >
-            <Printer className="h-4 w-4 text-maroon-700" />
-            Cetak {mode === 'year' ? 'Tahunan' : 'Bulanan'}
-          </a>
-          <a
             href={`/api/reports/stock-position?${queryStr}&format=xlsx`}
             className="inline-flex items-center gap-1.5 rounded-xl border border-maroon-200 bg-maroon-50 px-3 py-2 text-xs font-semibold text-maroon-800 shadow-soft hover:bg-maroon-100"
           >
             <Download className="h-4 w-4" />
             Unduh Excel {mode === 'year' ? 'Tahunan' : 'Bulanan'}
           </a>
-          <button
-            type="button"
-            onClick={handleExportPdf}
-            disabled={!data || exportingPdf}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-maroon-700 bg-maroon-800 px-3 py-2 text-xs font-semibold text-white shadow-soft hover:bg-maroon-900 disabled:cursor-not-allowed disabled:opacity-60"
+          <a
+            href={`/print/stock-position?${queryStr}`}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-maroon-700 bg-maroon-800 px-3 py-2 text-xs font-semibold text-white shadow-soft hover:bg-maroon-900"
           >
-            {exportingPdf ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+            <FileText className="h-4 w-4" />
             Export PDF {mode === 'year' ? 'Tahunan' : 'Bulanan'}
-          </button>
+          </a>
         </div>
       </div>
 
@@ -187,7 +157,6 @@ export function StockPositionSection({ periode, jenis, data, loading, loadError 
         </div>
       )}
 
-      {exportError && <p role="alert" className="px-5 py-2 text-sm text-rose-600">{exportError}</p>}
       {loadError ? (
         <p role="alert" className="p-6 text-center text-sm text-rose-600">{loadError}</p>
       ) : (

@@ -258,7 +258,7 @@ export const Sidebar = memo(function Sidebar({ variant = 'admin', mobileOpen, on
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 space-y-6 lg:mini:space-y-3">
           {navSections.map((section, idx) => (
             <div key={idx} className="space-y-1">
-              <p className={`px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2 ${hideMini}`}>
+              <p className={`px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2 ${hideMini}`}>
                 {section.title}
               </p>
               {idx > 0 && <div className="hidden lg:mini:block mx-2 mb-2 border-t border-slate-200" />}
@@ -287,10 +287,10 @@ export const Sidebar = memo(function Sidebar({ variant = 'admin', mobileOpen, on
                         aria-expanded={open}
                         aria-controls={menuId}
                         title={collapsed ? item.name : undefined}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm leading-6 font-medium transition-all group ${centerMini} ${
+                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm leading-6 font-bold transition-all group ${centerMini} ${
                           childActive
-                            ? 'text-maroon-900 font-semibold lg:mini:bg-maroon-50'
-                            : 'text-slate-600 hover:text-maroon-900 hover:bg-maroon-50/50'
+                            ? 'text-maroon-900 lg:mini:bg-maroon-50'
+                            : 'text-slate-700 hover:text-maroon-900 hover:bg-maroon-50/50'
                         }`}
                       >
                         <span className="flex items-center gap-3">
@@ -312,9 +312,9 @@ export const Sidebar = memo(function Sidebar({ variant = 'admin', mobileOpen, on
                                 onMouseEnter={warm}
                                 onFocus={warm}
                                 aria-current={active ? 'page' : undefined}
-                                className={`block rounded-lg px-3 py-2 text-[13px] leading-5 transition-colors ${
+                                className={`block rounded-lg px-3 py-2 text-[13px] leading-5 font-bold transition-colors ${
                                   active
-                                    ? 'bg-maroon-50 text-maroon-900 font-semibold shadow-sm'
+                                    ? 'bg-maroon-50 text-maroon-900 shadow-sm'
                                     : 'text-slate-600 hover:text-maroon-900 hover:bg-maroon-50/50'
                                 }`}
                               >
@@ -338,10 +338,10 @@ export const Sidebar = memo(function Sidebar({ variant = 'admin', mobileOpen, on
                     onMouseEnter={() => warmHref(item.href)}
                     onFocus={() => warmHref(item.href)}
                     title={collapsed ? item.name : undefined}
-                    className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-sm leading-6 font-medium transition-all group ${centerMini} ${
+                    className={`flex items-center justify-between px-3 py-2.5 rounded-xl text-sm leading-6 font-bold transition-all group ${centerMini} ${
                       isActive
-                        ? 'bg-maroon-50 text-maroon-900 font-semibold shadow-sm'
-                        : 'text-slate-600 hover:text-maroon-900 hover:bg-maroon-50/50'
+                        ? 'bg-maroon-50 text-maroon-900 shadow-sm'
+                        : 'text-slate-700 hover:text-maroon-900 hover:bg-maroon-50/50'
                     }`}
                   >
                     <div className="flex items-center gap-3">

@@ -17,7 +17,8 @@ export class OpenAICompatibleProvider implements AIProvider {
   constructor(
     private baseUrl: string,
     private apiKey: string,
-    private model: string
+    private model: string,
+    private reasoningEffort?: string
   ) {}
 
   async chat(params: {
@@ -66,6 +67,7 @@ export class OpenAICompatibleProvider implements AIProvider {
       temperature: 0.2,
       max_tokens: 2048,
       stream: false,
+      ...(this.reasoningEffort ? { reasoning_effort: this.reasoningEffort } : {}),
     };
     if (tools.length) {
       body.tools = tools.map((tool) => ({ type: 'function', function: tool }));
