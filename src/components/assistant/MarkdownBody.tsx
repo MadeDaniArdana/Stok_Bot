@@ -19,17 +19,35 @@ function isProofPhoto(src: unknown): src is string {
   }
 }
 
+function safeHref(href: unknown): string | undefined {
+  if (typeof href !== "string") return undefined;
+  const trimmed = href.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+  try {
+    const url = new URL(trimmed);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const MARKDOWN_COMPONENTS: Components = {
-  a: ({ children, href }) => (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="underline decoration-neutral-300 underline-offset-4 hover:decoration-neutral-700"
-    >
-      {children}
-    </a>
-  ),
+  a: ({ children, href }) => {
+    const safe = safeHref(href);
+    return safe ? (
+      <a
+        href={safe}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline decoration-neutral-300 underline-offset-4 hover:decoration-neutral-700"
+      >
+        {children}
+      </a>
+    ) : (
+      <span>{children}</span>
+    );
+  },
   // Hanya foto bukti milik sendiri yang ditampilkan; gambar eksternal tidak dimuat.
   img: ({ alt, src }) =>
     isProofPhoto(src) ? (

@@ -774,3 +774,76 @@ test('AI provider otomatis beralih ke model backup saat server utama gangguan', 
     Object.assign(process.env, savedEnv);
   }
 });
+
+test('webhook Telegram menahan flood log 401 dan /api/assistant membatasi ukuran body serta rate limit', async () => {
+  // 1. Webhook Telegram: 5 request secret salah berturut-turut -> semua 401, tetapi logError hanya dipanggil 1x.
+  const savedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  let webhookLogCount = 0;
+  try {
+    process.env.TELEGRAM_WEBHOOK_SECRET = 'secret-test-valid';
+    const webhookRoute = loadTypeScript('src/app/api/telegram/webhook/route.ts', {
+      '@/lib/bounded-json': loadTypeScript('src/lib/bounded-json.ts'),
+      '@/services/telegram.service': { TelegramService: { handleWebhookUpdate: async () => ({}) } },
+      '@/lib/error-log': { logError: async () => { webhookLogCount++; } },
+      '@/lib/telegram-client': {
+        answerTelegramCallbackQuery: async () => undefined,
+        editTelegramMessage: async () => undefined,
+        sendTelegramMessage: async () => undefined,
+      },
+    });
+    for (let i = 0; i < 5; i++) {
+      const req = new Request('https://stockflow.test/api/telegram/webhook', {
+        method: 'POST',
+        headers: { 'x-telegram-bot-api-secret-token': 'salah' },
+        body: '{}',
+      });
+      const res = await webhookRoute.POST(req);
+      assert.equal(res.status, 401);
+    }
+    assert.equal(webhookLogCount, 1);
+  } finally {
+    if (savedSecret === undefined) delete process.env.TELEGRAM_WEBHOOK_SECRET;
+    else process.env.TELEGRAM_WEBHOOK_SECRET = savedSecret;
+  }
+
+  // 2. /api/assistant: menolak payload > 64 KB (413) dan mengembalikan 429 saat rate limit terlewati.
+  const rateLimitMod = loadTypeScript('src/lib/rate-limit.ts', { '@/lib/prisma': { prisma: {} } });
+  let askCount = 0;
+  let hits = 0;
+  const assistantRoute = loadTypeScript('src/app/api/assistant/route.ts', {
+    '@/services/assistant.service': {
+      AssistantService: { ask: async () => { askCount++; return 'ok'; } },
+      MAX_HISTORY: 12,
+      MAX_MESSAGE_LENGTH: 1000,
+    },
+    '@/lib/auth-server': { requireAdmin: async () => ({ user: { id: 'u-admin-01' }, error: null }) },
+    '@/lib/bounded-json': loadTypeScript('src/lib/bounded-json.ts'),
+    '@/lib/error-log': { logError: async () => undefined },
+    '@/lib/rate-limit': {
+      RateLimitError: rateLimitMod.RateLimitError,
+      consumeRateLimit: async () => {
+        hits += 1;
+        if (hits > 1) throw new rateLimitMod.RateLimitError(120);
+      },
+    },
+  });
+
+  const oversized = new Request('https://stockflow.test/api/assistant', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'x'.repeat(70_000) }] }),
+  });
+  assert.equal((await assistantRoute.POST(oversized)).status, 413);
+  assert.equal(askCount, 0);
+
+  const validReq = () => new Request('https://stockflow.test/api/assistant', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'cek stok' }] }),
+  });
+  assert.equal((await assistantRoute.POST(validReq())).status, 200);
+  const limited = await assistantRoute.POST(validReq());
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('retry-after'), '120');
+  assert.equal(askCount, 1);
+});

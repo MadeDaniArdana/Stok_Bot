@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 import { requireAdmin } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -63,12 +64,18 @@ export async function PATCH(req: NextRequest) {
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
 
-    const body = await req.json().catch(() => ({}));
-    if (body?.all === true) {
+    const { body, status } = await readBoundedJson(req, 16 * 1024);
+    if (!body) {
+      return NextResponse.json(
+        { error: status === 413 ? 'Ukuran data terlalu besar.' : 'Data pembaruan log tidak valid.' },
+        { status }
+      );
+    }
+    if (body.all === true) {
       const result = await prisma.errorLog.updateMany({ where: { resolved: false }, data: { resolved: true } });
       return NextResponse.json({ success: true, count: result.count });
     }
-    if (typeof body?.id !== 'string') return NextResponse.json({ error: 'ID log wajib diisi.' }, { status: 400 });
+    if (typeof body.id !== 'string') return NextResponse.json({ error: 'ID log wajib diisi.' }, { status: 400 });
 
     await prisma.errorLog.update({ where: { id: body.id }, data: { resolved: Boolean(body.resolved) } });
     return NextResponse.json({ success: true });

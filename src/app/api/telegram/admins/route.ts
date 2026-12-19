@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { prisma } from '@/lib/prisma';
 import { getEnvAdminIds } from '@/lib/telegram-admins';
 import { ensureTelegramBotProfile } from '@/lib/telegram-client';
@@ -83,9 +84,15 @@ export async function POST(req: NextRequest) {
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
 
-    const body = await req.json().catch(() => ({}));
-    const telegramUserId = String(body?.telegramUserId ?? '').trim();
-    const label = typeof body?.label === 'string' ? body.label.trim().slice(0, 60) : '';
+    const { body, status } = await readBoundedJson(req, 16 * 1024);
+    if (!body) {
+      return NextResponse.json(
+        { error: status === 413 ? 'Ukuran data terlalu besar.' : 'Data admin Telegram tidak valid.' },
+        { status }
+      );
+    }
+    const telegramUserId = String(body.telegramUserId ?? '').trim();
+    const label = typeof body.label === 'string' ? body.label.trim().slice(0, 60) : '';
 
     if (!TELEGRAM_ID_PATTERN.test(telegramUserId)) {
       return NextResponse.json({ error: 'ID Telegram harus berupa angka (4–15 digit).' }, { status: 400 });

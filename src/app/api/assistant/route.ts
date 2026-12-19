@@ -2,20 +2,32 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AssistantService, MAX_HISTORY, MAX_MESSAGE_LENGTH } from '@/services/assistant.service';
 import type { ChatTurn } from '@/lib/ai';
 import { requireAdmin } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { logError } from '@/lib/error-log';
+import { consumeRateLimit, RateLimitError } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
+
+const ASSISTANT_MAX_BODY_BYTES = 64 * 1024;
+const ASSISTANT_WINDOW_MS = 5 * 60 * 1000; // 5 menit
+const ASSISTANT_MAX_REQUESTS = 20;
 
 export async function POST(req: NextRequest) {
   try {
     const auth = await requireAdmin();
     if (auth.error) return auth.error;
 
-    const body = await req.json().catch(() => null);
-    const messages: unknown = body?.messages;
+    const { body, status } = await readBoundedJson(req, ASSISTANT_MAX_BODY_BYTES);
+    if (!body) {
+      return NextResponse.json(
+        { error: status === 413 ? 'Ukuran pesan terlalu besar.' : 'Format pesan tidak valid.' },
+        { status }
+      );
+    }
 
+    const messages: unknown = body.messages;
     if (!Array.isArray(messages) || !messages.length) {
       return NextResponse.json({ error: 'Pesan wajib diisi.' }, { status: 400 });
     }
@@ -28,9 +40,19 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Pesan terakhir harus berupa pertanyaan.' }, { status: 400 });
     }
 
+    await consumeRateLimit([
+      { key: `assistant:${auth.user.id}`, limit: ASSISTANT_MAX_REQUESTS, windowMs: ASSISTANT_WINDOW_MS },
+    ]);
+
     const reply = await AssistantService.ask(history);
     return NextResponse.json({ reply });
   } catch (error) {
+    if (error instanceof RateLimitError) {
+      return NextResponse.json(
+        { error: 'Terlalu banyak pertanyaan ke Asisten AI. Silakan tunggu sebentar lalu coba lagi.' },
+        { status: 429, headers: { 'Retry-After': String(error.retryAfter) } }
+      );
+    }
     await logError({
       source: 'AI',
       error,

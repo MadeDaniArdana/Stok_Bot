@@ -11,6 +11,11 @@ import {
 
 export const runtime = 'nodejs';
 
+// Cegah flood request 401/500 memenuhi tabel ErrorLog di database (catat maksimal 1x per 60 detik per proses).
+const AUTH_ERROR_LOG_COOLDOWN_MS = 60_000;
+let lastBadSecretLogAt = 0;
+let suppressedBadSecrets = 0;
+
 function safeSecretEquals(received: string | null, expected: string): boolean {
   if (!received) return false;
   const receivedHash = createHash('sha256').update(received).digest();
@@ -37,12 +42,21 @@ export async function POST(req: NextRequest) {
 
     const secretHeader = req.headers.get('x-telegram-bot-api-secret-token');
     if (!safeSecretEquals(secretHeader, expectedSecret)) {
-      await logError({
-        source: 'TELEGRAM',
-        level: 'WARNING',
-        error: 'Webhook ditolak: secret token tidak cocok',
-        location: 'POST /api/telegram/webhook',
-      });
+      const now = Date.now();
+      if (now - lastBadSecretLogAt >= AUTH_ERROR_LOG_COOLDOWN_MS) {
+        const suppressed = suppressedBadSecrets;
+        suppressedBadSecrets = 0;
+        lastBadSecretLogAt = now;
+        await logError({
+          source: 'TELEGRAM',
+          level: 'WARNING',
+          error: 'Webhook ditolak: secret token tidak cocok',
+          location: 'POST /api/telegram/webhook',
+          context: suppressed > 0 ? { ditolakSebelumnyaDalam60Detik: suppressed } : undefined,
+        });
+      } else {
+        suppressedBadSecrets += 1;
+      }
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 

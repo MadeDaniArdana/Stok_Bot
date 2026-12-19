@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { apiError } from '@/lib/error-log';
 import { isUserFacingError } from '@/lib/api-errors';
 import { requireAdmin } from '@/lib/auth-server';
+import { readBoundedJson } from '@/lib/bounded-json';
 import { DistributionService } from '@/services/distribution.service';
 
 export const runtime = 'nodejs';
@@ -12,7 +13,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (auth.error) return auth.error;
     const { id } = await params;
 
-    const { reason } = await req.json().catch(() => ({ reason: '' }));
+    const { body, status } = await readBoundedJson(req, 16 * 1024);
+    if (status === 413) {
+      return NextResponse.json({ error: 'Ukuran alasan pembatalan terlalu besar.' }, { status: 413 });
+    }
+    const reason = body?.reason;
     await DistributionService.cancel(id, String(reason || ''), auth.user.id);
     return NextResponse.json({ success: true, message: 'Distribusi dibatalkan dan stok telah dikembalikan.' });
   } catch (error: any) {
