@@ -695,3 +695,82 @@ test('konfigurasi 5 jenis stok (termasuk Souvenir & Pakan Hewan) mengenali slug,
   assert.equal(getStockGroup('SOUVENIR').hideOrderNumber, true);
   assert.equal(getStockGroup('PAKAN_HEWAN').hideOrderNumber, true);
 });
+
+test('AI provider otomatis beralih ke model backup saat server utama gangguan', async () => {
+  const types = loadTypeScript('src/lib/ai/types.ts');
+  const { FallbackAIProvider } = loadTypeScript('src/lib/ai/fallback.ts', { './types': types });
+  const baseParams = { system: 'sys', history: [{ role: 'user', content: 'cek stok' }], tools: [], runTool: async () => ({}) };
+
+  // 1. Jika utama sehat, backup tidak dipanggil.
+  let backupCalled = 0;
+  const healthy = new FallbackAIProvider([
+    { label: 'utama', provider: { chat: async () => 'jawaban utama' } },
+    { label: 'cadangan', provider: { chat: async () => { backupCalled++; return 'jawaban cadangan'; } } },
+  ]);
+  assert.equal(await healthy.chat(baseParams), 'jawaban utama');
+  assert.equal(backupCalled, 0);
+
+  // 2. Jika utama error jaringan/server, otomatis pindah ke backup.
+  const failover = new FallbackAIProvider([
+    { label: 'utama', provider: { chat: async () => { throw new Error('Server AI tidak dapat dihubungi'); } } },
+    { label: 'cadangan', provider: { chat: async () => { backupCalled++; return 'jawaban dari backup'; } } },
+  ]);
+  assert.equal(await failover.chat(baseParams), 'jawaban dari backup');
+  assert.equal(backupCalled, 1);
+
+  // 3. ToolsNotSupportedError diteruskan langsung (bukan dianggap server mati).
+  const noTools = new FallbackAIProvider([
+    { label: 'utama', provider: { chat: async () => { throw new types.ToolsNotSupportedError(); } } },
+    { label: 'cadangan', provider: { chat: async () => { backupCalled++; return 'tidak boleh dipanggil'; } } },
+  ]);
+  await assert.rejects(() => noTools.chat(baseParams), types.ToolsNotSupportedError);
+  assert.equal(backupCalled, 1);
+
+  // 4. Jika keduanya gagal, error merangkum penyebab keduanya.
+  const bothDown = new FallbackAIProvider([
+    { label: 'utama', provider: { chat: async () => { throw new Error('utama timeout'); } } },
+    { label: 'cadangan', provider: { chat: async () => { throw new Error('cadangan 503'); } } },
+  ]);
+  await assert.rejects(() => bothDown.chat(baseParams), /utama timeout.*cadangan 503/);
+
+  // 5. getAIProvider() merakit primary + backup ketika OPENAI_BACKUP_* diset.
+  const originalFetch = global.fetch;
+  const savedEnv = { ...process.env };
+  const calledUrls = [];
+  try {
+    process.env.AI_PROVIDER = 'openai';
+    process.env.OPENAI_BASE_URL = 'https://primary.test/v1';
+    process.env.OPENAI_API_KEY = 'primary-key';
+    process.env.OPENAI_MODEL = 'qwen4-test';
+    process.env.OPENAI_BACKUP_BASE_URL = 'https://backup.ngrok-free.dev/v1';
+    process.env.OPENAI_BACKUP_API_KEY = 'backup-key';
+    process.env.OPENAI_BACKUP_MODEL = 'gemma4-backup';
+
+    global.fetch = async (url, init) => {
+      calledUrls.push({ url: String(url), headers: init.headers });
+      if (String(url).startsWith('https://primary.test/')) {
+        return new Response('Bad Gateway', { status: 502 });
+      }
+      return Response.json({ choices: [{ message: { role: 'assistant', content: 'halo dari gemma backup' } }] });
+    };
+
+    const openaiMod = loadTypeScript('src/lib/ai/openai-compatible.ts', { './types': types });
+    const fallbackMod = { FallbackAIProvider };
+    const { getAIProvider } = loadTypeScript('src/lib/ai/index.ts', {
+      './fallback': fallbackMod,
+      './gemini': { GeminiProvider: class {} },
+      './openai-compatible': openaiMod,
+      './types': types,
+    });
+    const reply = await getAIProvider().chat(baseParams);
+    assert.equal(reply, 'halo dari gemma backup');
+    assert.equal(calledUrls.length, 2);
+    assert.equal(calledUrls[0].url, 'https://primary.test/v1/chat/completions');
+    assert.equal(calledUrls[1].url, 'https://backup.ngrok-free.dev/v1/chat/completions');
+    assert.equal(calledUrls[1].headers['ngrok-skip-browser-warning'], '1');
+  } finally {
+    global.fetch = originalFetch;
+    for (const k of Object.keys(process.env)) if (!(k in savedEnv)) delete process.env[k];
+    Object.assign(process.env, savedEnv);
+  }
+});

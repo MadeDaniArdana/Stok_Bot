@@ -18,7 +18,8 @@ export class OpenAICompatibleProvider implements AIProvider {
     private baseUrl: string,
     private apiKey: string,
     private model: string,
-    private reasoningEffort?: string
+    private reasoningEffort?: string,
+    private timeoutMs = 55_000
   ) {}
 
   async chat(params: {
@@ -75,12 +76,19 @@ export class OpenAICompatibleProvider implements AIProvider {
     }
 
     let res: Response;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${this.apiKey}`,
+    };
+    if (/ngrok/i.test(this.baseUrl)) {
+      headers['ngrok-skip-browser-warning'] = '1';
+    }
     try {
       res = await fetch(`${this.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.apiKey}` },
+        headers,
         body: JSON.stringify(body),
-        signal: AbortSignal.timeout(55_000),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (error) {
       console.error('AI server unreachable:', error);

@@ -35,7 +35,10 @@ export async function POST(req: NextRequest) {
       source: 'AI',
       error,
       location: `Asisten AI (${process.env.AI_PROVIDER || 'default'})`,
-      context: { model: process.env.OPENAI_MODEL || process.env.GEMINI_MODEL || null },
+      context: {
+        model: process.env.OPENAI_MODEL || process.env.GEMINI_MODEL || null,
+        backupModel: process.env.OPENAI_BACKUP_MODEL || null,
+      },
     });
     return NextResponse.json(
       {
